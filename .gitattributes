@@ -1,0 +1,22 @@
+# Normalize line endings across platforms.
+# Text files are stored with LF in the repo; Git checks them out
+# natively (CRLF on Windows) but the committed blobs stay LF.
+* text=auto
+
+# Keep these LF even in the working tree — scripts and config that
+# should never carry CRLF.
+*.py    text eol=lf
+*.sh    text eol=lf
+*.md    text eol=lf
+*.json  text eol=lf
+
+# Windows-native scripts stay CRLF.
+*.ps1   text eol=crlf
+
+# Treat as binary (no EOL munging).
+*.jpg   binary
+*.jpeg  binary
+*.png   binary
+*.gif   binary
+*.mp4   binary
+*.webm  binary
