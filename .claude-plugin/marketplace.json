@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "aikit",
+  "description": "Personal Claude Code plugin marketplace: install-ready commands, subagents, hooks, and skills.",
+  "version": "0.1.0",
+  "owner": {
+    "name": "Grigorescu Nicolae",
+    "email": "grigorescu.ncl@gmail.com"
+  },
+  "metadata": {
+    "pluginRoot": "./plugins"
+  },
+  "plugins": [
+    {
+      "name": "media",
+      "source": "./plugins/media",
+      "description": "Media skills for Claude Code. Currently: /watch — let Claude watch a video (frames + transcript).",
+      "version": "0.1.0",
+      "category": "media",
+      "keywords": ["media", "video", "watch", "transcript", "whisper"],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
+    }
+  ]
+}
