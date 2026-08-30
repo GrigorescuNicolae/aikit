@@ -21,6 +21,7 @@ Then browse and install:
 | Plugin | Description | Skills |
 |--------|-------------|--------|
 | [media](plugins/media) | Media skills for Claude Code. | `/watch` |
+| [productivity](plugins/productivity) | Productivity skills for Claude Code. | `/teach` · `/grill-me` · `/to-questionnaire` |
 
 ## Repo layout
 

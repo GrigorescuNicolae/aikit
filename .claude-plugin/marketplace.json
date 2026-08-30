@@ -17,7 +17,33 @@
       "description": "Media skills for Claude Code. Currently: /watch — let Claude watch a video (frames + transcript).",
       "version": "0.1.0",
       "category": "media",
-      "keywords": ["media", "video", "watch", "transcript", "whisper"],
+      "keywords": [
+        "media",
+        "video",
+        "watch",
+        "transcript",
+        "whisper"
+      ],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
+    },
+    {
+      "name": "productivity",
+      "source": "./plugins/productivity",
+      "description": "Productivity skills for Claude Code: /teach (persistent multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire (turn an unanswerable decision into a questionnaire).",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": [
+        "productivity",
+        "teach",
+        "learning",
+        "grill",
+        "interview",
+        "questionnaire",
+        "planning",
+        "workspace"
+      ],
       "author": {
         "name": "Grigorescu Nicolae"
       }

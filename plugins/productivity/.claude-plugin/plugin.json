@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin.json",
+  "name": "productivity",
+  "displayName": "Productivity",
+  "version": "0.1.0",
+  "description": "Productivity skills for Claude Code: /teach (persistent multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire (turn an unanswerable decision into a questionnaire).",
+  "author": {
+    "name": "Grigorescu Nicolae",
+    "email": "grigorescu.ncl@gmail.com"
+  },
+  "repository": "https://github.com/GrigorescuNicolae/aikit",
+  "license": "MIT",
+  "keywords": [
+    "productivity",
+    "teach",
+    "learning",
+    "grill",
+    "interview",
+    "questionnaire",
+    "planning",
+    "workspace"
+  ]
+}

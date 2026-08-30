@@ -1,0 +1,96 @@
+# productivity
+
+Productivity skills for Claude Code. Skills that change how you work with Claude, rather than what Claude can perceive.
+
+## Skills
+
+| Skill | What it does |
+|-------|--------------|
+| `/teach` | Turns the current directory into a persistent teaching workspace. Claude interviews you for a mission, curates trusted sources, then delivers the topic as short, self-contained HTML lessons across many sessions. |
+| `/grill-me` | A relentless interview that stress-tests a plan, design, or decision. Claude maps your thinking as a design tree and works it in rounds until nothing is silently assumed. |
+| `/to-questionnaire` | Turns a decision you can't answer alone into a Markdown questionnaire for the person who can. Claude interviews you about the *send*, then writes the document. |
+
+> `/teach`, `/grill-me` and `/to-questionnaire` are user-invocable only (`disable-model-invocation: true`) — type them to start. The `grilling` skill behind `/grill-me` is model-invocable, so Claude may also offer it when you ask to have your thinking stress-tested.
+
+## `/teach`
+
+```
+cd ~/learning/rust      # one workspace per topic
+/teach ownership and borrowing
+```
+
+The workspace accumulates state, so you can close the session and pick it up weeks later:
+
+| Path | Role |
+|------|------|
+| `MISSION.md` | Why you're learning this. Grounds every lesson. Claude interviews you if it's missing. |
+| `RESOURCES.md` | Vetted sources, split into **Knowledge** (reading) and **Wisdom** (communities). |
+| `lessons/*.html` | Numbered lessons — the primary teaching unit. Short, self-contained, styled. |
+| `reference/*.html` | Cheat-sheets, algorithms, glossaries — the documents you actually return to. |
+| `learning-records/*.md` | ADR-style notes on what you've demonstrably learned. Drives what gets taught next. |
+| `assets/*` | Shared components, starting with a common stylesheet, so lessons look like one course. |
+| `GLOSSARY.md` | The workspace's canonical vocabulary. |
+| `NOTES.md` | Your stated teaching preferences. |
+
+The pedagogy targets **storage strength** (long-term retention) over **fluency** (in-the-moment recall), via retrieval practice, spacing, and interleaving — picking each next lesson inside your zone of proximal development.
+
+## `/grill-me`
+
+```
+/grill-me        # then describe the plan you want torn apart
+```
+
+Claude treats your plan as a **design tree** and asks the whole *frontier* — every decision whose prerequisites are already settled — in one numbered round, each question carrying its recommended answer. You answer, the frontier moves outward, next round. Done when the frontier is empty.
+
+Facts are Claude's job, decisions are yours: anything discoverable from the filesystem or tools gets dispatched to a sub-agent instead of being asked of you.
+
+`/grill-me` is a thin entry point; the method lives in the `grilling` skill alongside it.
+
+## `/to-questionnaire`
+
+```
+/to-questionnaire   # then say what you can't decide alone
+```
+
+Two short exchanges — who the recipient is, and what you need back from them — then Claude writes `to-questionnaire-<slug>.md` in the current directory: a discovery questionnaire ordered most-important-first, with answer stubs, aimed squarely at the gap between what the recipient knows and what you need.
+
+## Requirements
+
+None. All three are pure prompt skills — no binaries, no API keys.
+
+## Install
+
+```
+/plugin marketplace add GrigorescuNicolae/aikit
+/plugin install productivity@aikit
+```
+
+## Layout
+
+```
+productivity/
+├─ .claude-plugin/plugin.json
+├─ LICENSE-upstream       # upstream MIT notice for the vendored skills
+└─ skills/
+   ├─ teach/
+   │  ├─ SKILL.md
+   │  ├─ MISSION-FORMAT.md
+   │  ├─ RESOURCES-FORMAT.md
+   │  ├─ LEARNING-RECORD-FORMAT.md
+   │  └─ GLOSSARY-FORMAT.md
+   ├─ grill-me/SKILL.md   # user-invocable entry point
+   ├─ grilling/SKILL.md   # the method
+   └─ to-questionnaire/SKILL.md
+```
+
+## Credits
+
+All skills here are vendored from [mattpocock/skills](https://github.com/mattpocock/skills) (`skills/productivity/`), MIT licensed — see [LICENSE-upstream](LICENSE-upstream). Write-ups: [teach](https://www.aihero.dev/skills-teach), [grill-me](https://www.aihero.dev/skills-grill-me), [to-questionnaire](https://www.aihero.dev/skills-to-questionnaire).
+
+Changes made when packaging them as a plugin:
+
+- **`teach` — explicit path roots.** Upstream referenced its format documents as `./MISSION-FORMAT.md`, which is ambiguous once the skill is installed under a plugin cache — Claude could resolve `./` against either root and write workspace files into the skill directory. Format docs are now addressed via `${CLAUDE_PLUGIN_ROOT}/skills/teach/`, and a **Where files go** section states plainly that the workspace is the current working directory.
+- **`teach` — linked `GLOSSARY-FORMAT.md`.** Upstream ships the file but no longer links it from `SKILL.md`, so the glossary format was never reachable. The Reference Documents section now points at it.
+- **`grill-me` — namespaced skill reference.** Upstream says `Call the Skill tool with "grilling"`. Plugin skills are addressed as `plugin:skill`, so it now calls `productivity:grilling`, with the bare name as a fallback.
+
+`grilling` and `to-questionnaire` are otherwise verbatim.
