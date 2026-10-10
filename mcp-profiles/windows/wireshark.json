@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "wireshark": {
+      "type": "stdio",
+      "command": "${WIRESHARK_MCP_DIR}\\.venv\\Scripts\\python.exe",
+      "args": [
+        "${WIRESHARK_MCP_DIR}\\mcp_server.py",
+        "--stdio"
+      ]
+    }
+  }
+}

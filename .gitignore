@@ -10,3 +10,9 @@ Thumbs.db
 # Node (if plugins add tooling later)
 node_modules/
 npm-debug.log*
+
+# Secrets: only secrets.env.example is committed
+secrets.env
+*.secret
+.env
+__pycache__/

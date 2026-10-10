@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "mssql": {
+      "type": "stdio",
+      "command": "${MSSQL_MCP_EXE}",
+      "args": [],
+      "env": {
+        "CONNECTION_STRING": "${MSSQL_CONNECTION_STRING}"
+      }
+    }
+  }
+}
