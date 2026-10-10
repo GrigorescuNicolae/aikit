@@ -46,7 +46,12 @@ cc                         # claude
 cc -m comfy-mcp,drawio     # claude + those MCP servers, this session only
 mcp                        # move servers out of ~/.claude.json into profiles
 mcp -l                     # what's usable here / what still auto-starts
+plugins                    # update every installed plugin now (-m <marketplace>, -l to list)
 ```
+
+`plugins` is the "now" button. Auto-update does the same in the background for
+marketplaces that have it on (`/plugin` → Marketplaces → Enable auto-update), a few
+minutes into a session; either way the new versions load on the next start.
 
 Install once per machine — links the commands and creates `~/.config/aikit/secrets.env`:
 

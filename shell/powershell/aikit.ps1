@@ -92,6 +92,41 @@ Profiles live in mcp-profiles/{common,linux,windows}/; this OS sees common + its
   & $script:AikitPython $script:AikitMcp @command
 }
 
+#: Update every installed Claude Code plugin now. -l lists them; -m limits to one marketplace; -h help.
+function plugins {
+  param(
+	  [Alias('l')][switch]$List,
+	  [Alias('m')][string]$Marketplace,
+	  [Alias('h')][switch]$Help
+  )
+
+  if ($Help) {
+	  Write-Host @'
+plugins - refresh the marketplaces, then update every installed plugin.
+
+Usage:
+  plugins [-m <marketplace>]   Update everything (or one marketplace's plugins) now.
+  plugins -l [-m <market>]     List installed plugins with their versions.
+  plugins -h                   Show this help.
+
+Auto-update also does this in the background; this is the 'now' button.
+Restart Claude Code afterwards -- plugins are read at process start.
+'@
+	  return
+  }
+
+  $pluginsPy = Join-Path (Split-Path $PSScriptRoot) 'aikit_plugins.py'
+  $command = if ($List) { 'list' } else { 'update' }
+  $market = if ($Marketplace) { @('-m', $Marketplace) } else { @() }
+  & $script:AikitPython $pluginsPy $command @market
+}
+
+Register-ArgumentCompleter -CommandName plugins -ParameterName Marketplace -ScriptBlock {
+  param($commandName, $parameterName, $wordToComplete)
+  & $script:AikitPython (Join-Path (Split-Path $PSScriptRoot) 'aikit_plugins.py') marketplaces 2>$null |
+	  Where-Object { $_ -like "$wordToComplete*" }
+}
+
 Register-ArgumentCompleter -CommandName cc -ParameterName Mcp -ScriptBlock {
   param($commandName, $parameterName, $wordToComplete)
   Get-AikitMcpName | Where-Object { $_ -like "$wordToComplete*" }
