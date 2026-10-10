@@ -1,0 +1,52 @@
+{
+	"sources": {
+		"mattpocock": {
+			"repo": "https://github.com/mattpocock/skills",
+			"license": "MIT (plugins/productivity/LICENSE-upstream)"
+		},
+		"bradautomates": {
+			"repo": "https://github.com/bradautomates/claude-video",
+			"license": "MIT"
+		}
+	},
+	"skills": {
+		"grilling": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/productivity/grilling",
+			"to": "plugins/productivity/skills/grilling",
+			"sha": "85f83d3fde1d3a90d5c9a657f6998c79a6c37308"
+		},
+		"grill-me": {
+			"source": "mattpocock",
+			"mode": "watch",
+			"from": "skills/productivity/grill-me",
+			"to": "plugins/productivity/skills/grill-me",
+			"sha": "62f43a18177be6ec82da242e59ffbc490a4c22ea"
+		},
+		"teach": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/productivity/teach",
+			"to": "plugins/productivity/skills/teach",
+			"sha": "321658273cb1d20b76026717d027d505790106d4"
+		},
+		"to-questionnaire": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/productivity/to-questionnaire",
+			"to": "plugins/productivity/skills/to-questionnaire",
+			"sha": "321658273cb1d20b76026717d027d505790106d4"
+		},
+		"watch": {
+			"source": "bradautomates",
+			"mode": "watch",
+			"from": "skills/watch",
+			"to": "plugins/media/skills/watch",
+			"files": {
+				"skills/watch/scripts": "plugins/media/scripts"
+			},
+			"sha": "c333c2289e57bf040b32846f18d669e3f8edad9b"
+		}
+	}
+}

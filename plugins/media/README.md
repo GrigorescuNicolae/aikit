@@ -39,4 +39,4 @@ media/
    └─ watch/SKILL.md  # references ${CLAUDE_PLUGIN_ROOT}/scripts
 ```
 
-Scripts live at the plugin level so future media skills (e.g. `/transcribe`) can reuse the download/whisper/setup helpers instead of duplicating them.
+Scripts live at the plugin level so future media skills (e.g. a transcribe skill) can reuse the download/whisper/setup helpers instead of duplicating them.

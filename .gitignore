@@ -16,3 +16,6 @@ secrets.env
 *.secret
 .env
 __pycache__/
+
+# vendor-sync.py upstream clones
+.vendor-cache/

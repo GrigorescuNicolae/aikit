@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Track skills copied from other repos (see vendor.json).
+
+    python3 scripts/vendor-sync.py              what changed upstream since each recorded sha
+    python3 scripts/vendor-sync.py diff <name>  their delta only, without our edits
+    python3 scripts/vendor-sync.py merge <name> 3-way merge into our copy, then bump sha
+    python3 scripts/vendor-sync.py skip <name>  mark upstream as seen without taking it
+    python3 scripts/vendor-sync.py add <name> <source> <from> <to> [merge|watch]
+                                                record a skill you just copied, at upstream HEAD
+
+`merge` mode = our copy is still close to upstream, so a 3-way merge is useful.
+`watch` mode = heavily adapted; read the diff and port by hand, then `skip`.
+`files` (optional) maps upstream paths to ours when the layout differs, e.g. the
+watch skill's scripts/ moved up to the plugin root.
+
+Upstream clones are cached in .vendor-cache/ (gitignored). Stdlib only.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+import subprocess
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "vendor.json"
+CACHE = ROOT / ".vendor-cache"
+UPSTREAM = "origin/HEAD"
+
+
+def git(*args, cwd=ROOT, check=True) -> subprocess.CompletedProcess:
+	result = subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+	if check and result.returncode != 0:
+		sys.exit(f"git {' '.join(args)} failed:\n{result.stderr.decode(errors='replace')}")
+	return result
+
+
+def text(*args, cwd=ROOT) -> str:
+	return git(*args, cwd=cwd).stdout.decode("utf-8").strip()
+
+
+def load() -> dict:
+	return json.loads(MANIFEST.read_text(encoding="utf-8"))
+
+
+def save(manifest: dict) -> None:
+	MANIFEST.write_text(json.dumps(manifest, indent="\t") + "\n", encoding="utf-8")
+
+
+def fetch(manifest: dict, only: set[str] | None = None) -> dict[str, Path]:
+	"""Clone or update each needed source; return {source: clone path}."""
+	clones = {}
+	for name, source in manifest["sources"].items():
+		if only is not None and name not in only:
+			continue
+		clone = CACHE / name
+		if clone.exists():
+			git("fetch", "-q", "origin", cwd=clone)
+			git("remote", "set-head", "origin", "--auto", cwd=clone, check=False)
+		else:
+			CACHE.mkdir(exist_ok=True)
+			git("clone", "-q", "--filter=blob:none", "--no-checkout", source["repo"], str(clone))
+		clones[name] = clone
+	return clones
+
+
+def blob(clone: Path, ref: str, path: str) -> bytes | None:
+	"""File content at ref, or None when the file does not exist there."""
+	result = git("show", f"{ref}:{path}", cwd=clone, check=False)
+	return result.stdout if result.returncode == 0 else None
+
+
+def mapping(entry: dict) -> list[tuple[str, str]]:
+	"""(upstream dir or file, local dir or file) pairs this entry tracks."""
+	pairs = [(entry["from"], entry["to"])]
+	pairs += list(entry.get("files", {}).items())
+	return pairs
+
+
+def local_path(entry: dict, upstream_file: str) -> str | None:
+	"""Where an upstream file lives in our tree; longest mapped prefix wins."""
+	best = None
+	for theirs, ours in mapping(entry):
+		theirs = theirs.rstrip("/")
+		if upstream_file == theirs or upstream_file.startswith(theirs + "/"):
+			if best is None or len(theirs) > len(best[0]):
+				best = (theirs, ours.rstrip("/"))
+	if best is None:
+		return None
+	return best[1] + upstream_file[len(best[0]):]
+
+
+def upstream_paths(entry: dict) -> list[str]:
+	return [theirs for theirs, _ in mapping(entry)]
+
+
+def changed_upstream(clone: Path, entry: dict) -> list[str]:
+	listing = text("diff", "--name-only", entry["sha"], UPSTREAM, "--", *upstream_paths(entry), cwd=clone)
+	return sorted(listing.splitlines())
+
+
+def status(manifest: dict, clones: dict[str, Path]) -> None:
+	print(f"{'skill':20} {'mode':6} {'commits':>7}  files changed upstream")
+	for name, entry in manifest["skills"].items():
+		clone = clones[entry["source"]]
+		commits = text("rev-list", "--count", f"{entry['sha']}..{UPSTREAM}", "--", *upstream_paths(entry), cwd=clone)
+		prefix = entry["from"].rstrip("/") + "/"
+		files = [f.removeprefix(prefix) for f in changed_upstream(clone, entry)]
+		print(f"{name:20} {entry['mode']:6} {commits:>7}  {', '.join(files) or '-'}")
+
+
+def diff(entry: dict, clone: Path) -> None:
+	result = git("diff", entry["sha"], UPSTREAM, "--", *upstream_paths(entry), cwd=clone)
+	sys.stdout.buffer.write(result.stdout)
+
+
+def merge_file(path: Path, base: bytes, theirs: bytes) -> int:
+	"""3-way merge upstream's change into our file in place; return the conflict count."""
+	if b"\r\n" in path.read_bytes():
+		base, theirs = (c.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n") for c in (base, theirs))
+	with tempfile.TemporaryDirectory() as scratch:
+		base_path, theirs_path = Path(scratch, "base"), Path(scratch, "theirs")
+		base_path.write_bytes(base)
+		theirs_path.write_bytes(theirs)
+		result = git("merge-file", "-L", "ours", "-L", "base", "-L", "upstream",
+					 str(path), str(base_path), str(theirs_path), check=False)
+	if result.returncode < 0:
+		sys.exit(f"git merge-file failed on {path}")
+	return result.returncode
+
+
+def merge(entry: dict, clone: Path) -> None:
+	if entry["mode"] != "merge":
+		sys.exit("watch-mode skill: read `diff`, port by hand, then `skip`")
+	ours_roots = [ours for _, ours in mapping(entry)]
+	if text("status", "--porcelain", "--", *ours_roots):
+		sys.exit(f"{', '.join(ours_roots)} has uncommitted changes -- commit or stash first, so a merge can be undone")
+
+	tracked = set(text("ls-files", "--", *ours_roots).splitlines())
+	for upstream_file in changed_upstream(clone, entry):
+		ours = local_path(entry, upstream_file)
+		base = blob(clone, entry["sha"], upstream_file)
+		theirs = blob(clone, UPSTREAM, upstream_file)
+		label = upstream_file.removeprefix(entry["from"].rstrip("/") + "/")
+		if ours not in tracked:
+			print(f"  {'new upstream, not copied' if theirs is not None else 'deleted upstream':26} {label}")
+			continue
+		if theirs is None:
+			print(f"  {'deleted upstream, kept':26} {label}")
+			continue
+		conflicts = merge_file(ROOT / ours, base or b"", theirs)
+		print(f"  {'CONFLICTS: ' + str(conflicts) if conflicts else 'merged':26} {label}")
+
+
+def add(manifest: dict, name: str, source: str, frm: str, to: str, mode: str = "merge") -> None:
+	if name in manifest["skills"]:
+		sys.exit(f"`{name}` is already tracked")
+	if source not in manifest["sources"]:
+		sys.exit(f"unknown source `{source}` -- add it under \"sources\" (repo + license) first")
+	if mode not in ("merge", "watch"):
+		sys.exit("mode is merge or watch")
+	if not (ROOT / to).exists():
+		sys.exit(f"{to} does not exist -- copy the skill first")
+	clone = fetch(manifest, {source})[source]
+	if blob(clone, UPSTREAM, frm) is None and not text("ls-tree", UPSTREAM, "--", frm, cwd=clone):
+		sys.exit(f"{frm} not found upstream")
+	sha = text("rev-parse", UPSTREAM, cwd=clone)
+	manifest["skills"][name] = {"source": source, "mode": mode, "from": frm, "to": to, "sha": sha}
+	save(manifest)
+	print(f"{name}: tracked at {sha[:12]} -- check the license in vendor.json's `{source}` entry")
+
+
+def main() -> None:
+	manifest = load()
+	args = sys.argv[1:]
+	if not args:
+		return status(manifest, fetch(manifest))
+	command = args[0]
+	if command == "add" and len(args) in (5, 6):
+		return add(manifest, *args[1:])
+	if command not in ("diff", "merge", "skip") or len(args) != 2 or args[1] not in manifest["skills"]:
+		sys.exit(__doc__)
+
+	name = args[1]
+	entry = manifest["skills"][name]
+	clone = fetch(manifest, {entry["source"]})[entry["source"]]
+	if command == "diff":
+		return diff(entry, clone)
+	if command == "merge":
+		merge(entry, clone)
+	entry["sha"] = text("rev-parse", UPSTREAM, cwd=clone)
+	save(manifest)
+	print(f"{name}: sha -> {entry['sha'][:12]}  (review with `git diff`, undo with `git checkout -- vendor.json` + the skill)")
+
+
+if __name__ == "__main__":
+	main()

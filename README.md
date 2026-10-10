@@ -67,12 +67,49 @@ aikit/
 
 ## Developing a plugin
 
-Validate before pushing:
+### Adding a skill
+
+1. `plugins/<plugin>/skills/<name>/SKILL.md`, frontmatter `name` matching the directory.
+2. **Decide typed vs automatic.** Default to `disable-model-invocation: true` (typed).
+   Leave it off only when the skill should fire on its own, then add the name to
+   `MODEL_INVOCABLE` in `scripts/lint-skills.py`, which enforces the list.
+3. **The `description` is all the model sees when routing.** Write it as "what it does
+   + when to use it", in English (only a skill's output may be Romanian).
+4. **Bump the version** in both `plugins/<plugin>/.claude-plugin/plugin.json` and its
+   `.claude-plugin/marketplace.json` entry. The marketplace compares versions, not
+   content: without a bump nobody who installed the plugin gets the change.
+   Pre-1.0: minor for a new, removed or renamed skill, patch for everything else.
+5. Copied it from another repo? Record it: `python3 scripts/vendor-sync.py add ...`.
+6. Check, then validate:
 
 ```
+python3 scripts/lint-skills.py               # cross-file consistency (see below)
 claude plugin validate .                     # whole marketplace
 claude plugin validate ./plugins/<name>      # a single plugin
 ```
+
+`lint-skills.py` checks what `validate` can't: frontmatter, typed-vs-automatic
+allowlist, every backticked slash-command reference resolves, `${CLAUDE_PLUGIN_ROOT}` paths and
+sibling `.md` links exist, versions match between the two manifests and were bumped
+against `origin/main`, `vendor.json` is well-formed, and MCP profiles hold no literal
+secrets, home paths, or Windows paths outside `windows/`.
+
+### Skills copied from other repos
+
+`vendor.json` records, for every copied skill, its upstream repo, license, and the
+commit it was last synced to. `merge` = still close to upstream; `watch` = heavily
+adapted, port changes by hand.
+
+```
+python3 scripts/vendor-sync.py               # what changed upstream, per skill
+python3 scripts/vendor-sync.py diff teach    # their delta only, without our edits
+python3 scripts/vendor-sync.py merge teach   # 3-way merge into our copy, bumps sha
+python3 scripts/vendor-sync.py skip grill-me # seen it, took what we wanted, bumps sha
+python3 scripts/vendor-sync.py add <name> <source> <upstream path> <our path> [merge|watch]
+```
+
+After `merge`, review with `git diff`, resolve any conflict markers, bump the plugin
+version, commit.
 
 Test locally without pushing:
 
