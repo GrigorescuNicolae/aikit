@@ -40,13 +40,10 @@
 		},
 		"watch": {
 			"source": "bradautomates",
-			"mode": "watch",
+			"mode": "merge",
 			"from": "skills/watch",
 			"to": "plugins/media/skills/watch",
-			"files": {
-				"skills/watch/scripts": "plugins/media/scripts"
-			},
-			"sha": "c333c2289e57bf040b32846f18d669e3f8edad9b"
+			"sha": "03ceb42f7fa2c4439aca01752118044baabffb8f"
 		}
 	}
 }
