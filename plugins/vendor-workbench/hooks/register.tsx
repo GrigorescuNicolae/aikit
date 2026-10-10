@@ -2,6 +2,16 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { SkillRow, Workbench } from '../types'
 
+/* Tokyo Night, matching the toolbox mod */
+const FOREGROUND = '#c0caf5'
+const COMMENT = '#565f89'
+const GREEN = '#9ece6a'
+const YELLOW = '#e0af68'
+const RED = '#f7768e'
+const BLUE = '#7aa2f7'
+const CYAN = '#7dcfff'
+const CODE_BG = '#1f2335'
+
 const PANE = 'vendor-workbench'
 const initial: Workbench = { skills: [], selected: null, diff: '', output: '', error: '', busy: false, checked: false, repo: null }
 const state = atom({ plugin: 'vendor-workbench', key: 'workbench' } as const, initial)
@@ -96,7 +106,7 @@ export const register: Register = on => {
     const root = repoOf($)
     if (!(await inRepo($, root))) return { text: '/vendor works only inside the aikit repository.' }
     await update($, state, old => ({ ...old, repo: root }))
-    await $.ui.open({ id: PANE, title: 'Vendor skills', focus: true, closeOnEscape: true, rows: 16, columns: 58 })
+    await $.ui.open({ id: PANE, title: 'Vendor skills', focus: true, closeOnEscape: true, rows: 20, columns: 74 })
     await run($, 'status')
     return { text: 'Vendor skills workbench opened.' }
   })
@@ -105,26 +115,61 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const current = await read($, state)
     const selected = current.skills.find(row => row.name === current.selected)
-    const pending = current.skills.filter(row => row.commits > 0).length
-    return <Box flexDirection="column" gap={1}>
+    const width = Math.max(40, Math.min(e.props.bodyColumns || 72, 72))
+    const nameWidth = Math.max(10, ...current.skills.map(row => row.name.length)) + 2
+    const sources = [...new Set(current.skills.map(row => row.source))]
+    const drift = current.skills.filter(row => row.commits > 0).length
+    const reviewable = !current.busy && !!selected && selected.commits > 0 && !!current.diff
+      && !current.diff.includes('[diff clipped;') && !current.diff.includes('[output truncated]')
+
+    const state_of = (row: SkillRow) => row.commits > 0
+      ? { mark: `+${row.commits}`, color: YELLOW }
+      : { mark: '✓', color: GREEN }
+
+    return <Box flexDirection="column" width={width}>
       <Box justifyContent="space-between">
-        <Text bold color="cyan">VENDOR <Text dimColor>· {pending} pending / {current.skills.length} tracked</Text></Text>
-        <Button key="close-vendor" label="Close" plain onPress={() => $.ui.close({ id: PANE })} />
+        <Text color={FOREGROUND} bold>Vendored skills</Text>
+        <Text color={drift ? YELLOW : COMMENT}>{current.busy ? 'working' : drift ? `${drift} drifted` : 'all current'}</Text>
       </Box>
-      <Box gap={1}>
-        <Button key="check" label="Check" onPress={() => void run($, 'fetch')} />
-        <Button key="lint" label="Lint" onPress={() => void run($, 'lint')} />
-        {selected && <Button key="diff" label="Diff" onPress={() => void run($, 'diff', selected.name)} />}
-        {!current.busy && selected?.mode === 'merge' && selected.commits > 0 && current.diff && !current.diff.includes('[diff clipped;') && !current.diff.includes('[output truncated]') && <Button key="merge" label="Merge" onPress={() => void choose($, 'merge')} />}
-        {!current.busy && selected && selected.commits > 0 && current.diff && !current.diff.includes('[diff clipped;') && !current.diff.includes('[output truncated]') && <Button key="skip" label="Skip" onPress={() => void choose($, 'skip')} />}
+      <Text color={COMMENT}>Pinned upstream commits. Check fetches; Diff reads the cache.</Text>
+
+      <Box flexDirection="column" marginTop={1}>
+        {sources.map(source => {
+          const rows = current.skills.filter(row => row.source === source)
+          return <Box key={`source-${source}`} flexDirection="column" marginBottom={1}>
+            <Text color={COMMENT}>{source}</Text>
+            {rows.map(row => {
+              const isSelected = row.name === current.selected
+              const st = state_of(row)
+              return <Button key={`skill-${row.name}`} plain
+                onPress={() => void update($, state, old => ({ ...old, selected: row.name, diff: '', output: '', error: '' }))}>
+                <Text color={isSelected ? BLUE : COMMENT}>{isSelected ? ' › ' : '   '}</Text>
+                <Text color={isSelected ? FOREGROUND : FOREGROUND} bold={isSelected}>{row.name.padEnd(nameWidth)}</Text>
+                <Text color={COMMENT}>{row.mode.padEnd(7)}{row.sha.slice(0, 7)}  </Text>
+                <Text color={st.color}>{st.mark}</Text>
+              </Button>
+            })}
+          </Box>
+        })}
       </Box>
-      <Text dimColor>{current.busy ? 'Working…' : 'Choose a skill · Check fetches upstream; Diff reads cached changes'}</Text>
-      {current.skills.map(row => <Button key={`skill-${row.name}`} plain label={`${current.selected === row.name ? '›' : ' '} ${row.commits ? '●' : '·'} ${row.name.padEnd(20)} ${row.mode.padEnd(5)} ${row.commits ? `${row.commits} new` : 'current'}`} onPress={() => void update($, state, old => ({ ...old, selected: row.name, diff: '', output: '', error: '' }))} />)}
-      {selected && <Text dimColor>{selected.source} · {selected.files.join(', ') || 'No upstream changes'}</Text>}
-      {current.error && <Text color="red">{current.error.slice(0, 3000)}</Text>}
-      {current.output && <Text>{current.output.slice(0, 3000)}</Text>}
-      {current.diff && <Text>{current.diff}</Text>}
-      <Text dimColor>Esc closes · click a skill to inspect · Merge/Skip require Diff + confirmation</Text>
+
+      {selected && selected.commits > 0 && <Text color={YELLOW}>{selected.name}: {selected.files.join(', ')}</Text>}
+      {current.error && <Text color={RED}>{current.error.slice(0, 3000)}</Text>}
+      {current.output && <Text color={FOREGROUND}>{current.output.slice(0, 3000)}</Text>}
+      {current.diff && <Box marginTop={1} paddingX={1} backgroundColor={CODE_BG} flexDirection="column">
+        {current.diff.split('\n').slice(0, 400).map((line, i) => <Text key={`d${i}`} color={line.startsWith('+') ? GREEN : line.startsWith('-') ? RED : line.startsWith('@@') ? CYAN : COMMENT}>{line || ' '}</Text>)}
+      </Box>}
+
+      <Box marginTop={1} justifyContent="space-between">
+        <Box gap={2}>
+          <Button key="check" label="Check upstream" onPress={() => void run($, 'fetch')} />
+          {selected && selected.commits > 0 && <Button key="diff" label="Diff" onPress={() => void run($, 'diff', selected.name)} />}
+          {reviewable && selected?.mode === 'merge' && <Button key="merge" label="Merge" variant="primary" onPress={() => void choose($, 'merge')} />}
+          {reviewable && <Button key="skip" label="Skip" onPress={() => void choose($, 'skip')} />}
+          <Button key="lint" label="Lint" dimColor onPress={() => void run($, 'lint')} />
+        </Box>
+        <Button key="close-vendor" label="Close" role="dismiss" dimColor onPress={() => $.ui.close({ id: PANE })} />
+      </Box>
     </Box>
   })
 }
