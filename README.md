@@ -143,12 +143,20 @@ python3 scripts/vendor-sync.py add <name> <source> <upstream path> <our path> [m
 After `merge`, review with `git diff`, resolve any conflict markers, bump the plugin
 version, commit.
 
-Test locally without pushing:
+### On the machine you develop on
+
+Add the marketplace from the clone instead of GitHub. Its plugins are then read
+straight from the working copy (`claude plugin list` shows `Read from: <clone>/plugins/<name>`):
+edit a skill or mod, run `/reload-plugins`, and the session has it. No version bump,
+commit or reinstall needed to try a change.
 
 ```
-/plugin marketplace add ./     # add this repo from disk
-/plugin install <name>@aikit
+claude plugin marketplace add /path/to/aikit     # replaces the GitHub source
+claude plugin install <name>@aikit               # once per plugin
 ```
+
+Other machines keep the GitHub marketplace and get changes through a version bump +
+push, then `plugins` or auto-update.
 
 ## License
 
