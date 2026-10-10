@@ -22,7 +22,7 @@
 			"mode": "watch",
 			"from": "skills/productivity/grill-me",
 			"to": "plugins/productivity/skills/grill-me",
-			"sha": "62f43a18177be6ec82da242e59ffbc490a4c22ea"
+			"sha": "49dd158d1076134a641b33efb035946536778336"
 		},
 		"teach": {
 			"source": "mattpocock",
