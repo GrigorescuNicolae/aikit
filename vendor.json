@@ -15,7 +15,7 @@
 			"mode": "merge",
 			"from": "skills/productivity/grilling",
 			"to": "plugins/productivity/skills/grilling",
-			"sha": "85f83d3fde1d3a90d5c9a657f6998c79a6c37308"
+			"sha": "49dd158d1076134a641b33efb035946536778336"
 		},
 		"grill-me": {
 			"source": "mattpocock",
@@ -29,7 +29,7 @@
 			"mode": "merge",
 			"from": "skills/productivity/teach",
 			"to": "plugins/productivity/skills/teach",
-			"sha": "321658273cb1d20b76026717d027d505790106d4"
+			"sha": "49dd158d1076134a641b33efb035946536778336"
 		},
 		"to-questionnaire": {
 			"source": "mattpocock",

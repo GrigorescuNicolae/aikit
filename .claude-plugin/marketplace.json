@@ -32,7 +32,7 @@
       "name": "productivity",
       "source": "./plugins/productivity",
       "description": "Productivity skills for Claude Code: /teach (persistent multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire (turn an unanswerable decision into a questionnaire).",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "category": "productivity",
       "keywords": [
         "productivity",
