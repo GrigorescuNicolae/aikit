@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Track skills copied from other repos (see vendor.json).
 
-    python3 scripts/vendor-sync.py              what changed upstream since each recorded sha
+    python3 scripts/vendor-sync.py fetch        refresh upstream clones (network)
+    python3 scripts/vendor-sync.py              cached upstream status (no network)
+    python3 scripts/vendor-sync.py status --json structured cached status for the workbench
     python3 scripts/vendor-sync.py diff <name>  their delta only, without our edits
     python3 scripts/vendor-sync.py merge <name> 3-way merge into our copy, then bump sha
     python3 scripts/vendor-sync.py skip <name>  mark upstream as seen without taking it
@@ -29,14 +31,14 @@ CACHE = ROOT / ".vendor-cache"
 UPSTREAM = "origin/HEAD"
 
 
-def git(*args, cwd=ROOT, check=True) -> subprocess.CompletedProcess:
-	result = subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+def git(*args, cwd=None, check=True) -> subprocess.CompletedProcess:
+	result = subprocess.run(["git", *args], cwd=cwd or ROOT, capture_output=True)
 	if check and result.returncode != 0:
 		sys.exit(f"git {' '.join(args)} failed:\n{result.stderr.decode(errors='replace')}")
 	return result
 
 
-def text(*args, cwd=ROOT) -> str:
+def text(*args, cwd=None) -> str:
 	return git(*args, cwd=cwd).stdout.decode("utf-8").strip()
 
 
@@ -49,7 +51,7 @@ def save(manifest: dict) -> None:
 
 
 def fetch(manifest: dict, only: set[str] | None = None) -> dict[str, Path]:
-	"""Clone or update each needed source; return {source: clone path}."""
+	"""Explicit network refresh; return {source: clone path}."""
 	clones = {}
 	for name, source in manifest["sources"].items():
 		if only is not None and name not in only:
@@ -61,6 +63,18 @@ def fetch(manifest: dict, only: set[str] | None = None) -> dict[str, Path]:
 		else:
 			CACHE.mkdir(exist_ok=True)
 			git("clone", "-q", "--filter=blob:none", "--no-checkout", source["repo"], str(clone))
+		clones[name] = clone
+	return clones
+
+
+def cached(manifest: dict, only: set[str] | None = None) -> dict[str, Path]:
+	clones = {}
+	for name in manifest["sources"]:
+		if only is not None and name not in only:
+			continue
+		clone = CACHE / name
+		if not clone.is_dir() or git("rev-parse", "--verify", UPSTREAM, cwd=clone, check=False).returncode:
+			sys.exit(f"{name}: no cached upstream; run `python3 scripts/vendor-sync.py fetch` first")
 		clones[name] = clone
 	return clones
 
@@ -100,14 +114,27 @@ def changed_upstream(clone: Path, entry: dict) -> list[str]:
 	return sorted(listing.splitlines())
 
 
-def status(manifest: dict, clones: dict[str, Path]) -> None:
-	print(f"{'skill':20} {'mode':6} {'commits':>7}  files changed upstream")
+def status_rows(manifest: dict, clones: dict[str, Path]) -> list[dict]:
+	rows = []
 	for name, entry in manifest["skills"].items():
 		clone = clones[entry["source"]]
-		commits = text("rev-list", "--count", f"{entry['sha']}..{UPSTREAM}", "--", *upstream_paths(entry), cwd=clone)
+		commits = int(text("rev-list", "--count", f"{entry['sha']}..{UPSTREAM}", "--", *upstream_paths(entry), cwd=clone))
 		prefix = entry["from"].rstrip("/") + "/"
 		files = [f.removeprefix(prefix) for f in changed_upstream(clone, entry)]
-		print(f"{name:20} {entry['mode']:6} {commits:>7}  {', '.join(files) or '-'}")
+		rows.append({"name": name, "source": entry["source"], "mode": entry["mode"],
+		             "commits": commits, "files": files, "sha": entry["sha"],
+		             "upstream_sha": text("rev-parse", UPSTREAM, cwd=clone)})
+	return rows
+
+
+def status(manifest: dict, clones: dict[str, Path], as_json: bool = False) -> None:
+	rows = status_rows(manifest, clones)
+	if as_json:
+		print(json.dumps({"skills": rows}))
+		return
+	print(f"{'skill':20} {'mode':6} {'commits':>7}  files changed upstream")
+	for row in rows:
+		print(f"{row['name']:20} {row['mode']:6} {row['commits']:>7}  {', '.join(row['files']) or '-'}")
 
 
 def diff(entry: dict, clone: Path) -> None:
@@ -130,27 +157,46 @@ def merge_file(path: Path, base: bytes, theirs: bytes) -> int:
 	return result.returncode
 
 
-def merge(entry: dict, clone: Path) -> None:
+def safe_local(path: str) -> Path:
+	candidate = (ROOT / path).resolve()
+	if not candidate.is_relative_to(ROOT.resolve()):
+		sys.exit(f"mapped path escapes repository: {path}")
+	return candidate
+
+
+def merge(entry: dict, clone: Path) -> bool:
 	if entry["mode"] != "merge":
 		sys.exit("watch-mode skill: read `diff`, port by hand, then `skip`")
 	ours_roots = [ours for _, ours in mapping(entry)]
 	if text("status", "--porcelain", "--", *ours_roots):
 		sys.exit(f"{', '.join(ours_roots)} has uncommitted changes -- commit or stash first, so a merge can be undone")
 
+	for root in ours_roots:
+		safe_local(root)
 	tracked = set(text("ls-files", "--", *ours_roots).splitlines())
+	complete = True
 	for upstream_file in changed_upstream(clone, entry):
 		ours = local_path(entry, upstream_file)
 		base = blob(clone, entry["sha"], upstream_file)
 		theirs = blob(clone, UPSTREAM, upstream_file)
 		label = upstream_file.removeprefix(entry["from"].rstrip("/") + "/")
-		if ours not in tracked:
+		if ours is None or ours not in tracked:
 			print(f"  {'new upstream, not copied' if theirs is not None else 'deleted upstream':26} {label}")
+			complete = False
 			continue
 		if theirs is None:
 			print(f"  {'deleted upstream, kept':26} {label}")
+			complete = False
 			continue
-		conflicts = merge_file(ROOT / ours, base or b"", theirs)
+		if base is None:
+			print(f"  {'missing base blob':26} {label}")
+			complete = False
+			continue
+		conflicts = merge_file(safe_local(ours), base, theirs)
+		if conflicts:
+			complete = False
 		print(f"  {'CONFLICTS: ' + str(conflicts) if conflicts else 'merged':26} {label}")
+	return complete
 
 
 def add(manifest: dict, name: str, source: str, frm: str, to: str, mode: str = "merge") -> None:
@@ -162,7 +208,7 @@ def add(manifest: dict, name: str, source: str, frm: str, to: str, mode: str = "
 		sys.exit("mode is merge or watch")
 	if not (ROOT / to).exists():
 		sys.exit(f"{to} does not exist -- copy the skill first")
-	clone = fetch(manifest, {source})[source]
+	clone = cached(manifest, {source})[source]
 	if blob(clone, UPSTREAM, frm) is None and not text("ls-tree", UPSTREAM, "--", frm, cwd=clone):
 		sys.exit(f"{frm} not found upstream")
 	sha = text("rev-parse", UPSTREAM, cwd=clone)
@@ -175,8 +221,13 @@ def main() -> None:
 	manifest = load()
 	args = sys.argv[1:]
 	if not args:
-		return status(manifest, fetch(manifest))
+		return status(manifest, cached(manifest))
 	command = args[0]
+	if command == "fetch" and len(args) == 1:
+		fetch(manifest)
+		return status(manifest, cached(manifest))
+	if command == "status" and args[1:] in ([], ["--json"]):
+		return status(manifest, cached(manifest), as_json=args[1:] == ["--json"])
 	if command == "add" and len(args) in (5, 6):
 		return add(manifest, *args[1:])
 	if command not in ("diff", "merge", "skip") or len(args) != 2 or args[1] not in manifest["skills"]:
@@ -184,11 +235,13 @@ def main() -> None:
 
 	name = args[1]
 	entry = manifest["skills"][name]
-	clone = fetch(manifest, {entry["source"]})[entry["source"]]
+	clone = cached(manifest, {entry["source"]})[entry["source"]]
 	if command == "diff":
 		return diff(entry, clone)
-	if command == "merge":
-		merge(entry, clone)
+	if command == "skip" and text("status", "--porcelain", "--", *[ours for _, ours in mapping(entry)]):
+		sys.exit("skill has uncommitted changes; review or commit them before skipping")
+	if command == "merge" and not merge(entry, clone):
+		sys.exit("merge incomplete: resolve conflicts or unhandled files; vendor.json SHA was not advanced")
 	entry["sha"] = text("rev-parse", UPSTREAM, cwd=clone)
 	save(manifest)
 	print(f"{name}: sha -> {entry['sha'][:12]}  (review with `git diff`, undo with `git checkout -- vendor.json` + the skill)")

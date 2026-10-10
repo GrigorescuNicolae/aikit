@@ -1,0 +1,1 @@
+{"name":"vendor-workbench","version":"0.1.0","description":"Local aikit vendor skill workbench: check, diff, merge, skip and lint","types":"./types/index.d.ts","author":{"name":"Grigorescu Nicolae"}}

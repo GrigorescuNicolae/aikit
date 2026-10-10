@@ -123,6 +123,21 @@
       "author": {
         "name": "Grigorescu Nicolae"
       }
+    },
+    {
+      "name": "vendor-workbench",
+      "source": "./plugins/vendor-workbench",
+      "description": "Developer-only vendor skill workbench; install only in the aikit checkout",
+      "version": "0.1.0",
+      "category": "mods",
+      "keywords": [
+        "vendor",
+        "skills",
+        "development"
+      ],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
     }
   ]
 }

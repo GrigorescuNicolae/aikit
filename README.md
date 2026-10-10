@@ -34,6 +34,7 @@ Mods change Claude Code's own interface. They hook the engine (`hooks/register.t
 | Mod | What it changes |
 |-----|-----------------|
 | [statusline](plugins/statusline) | A band above the prompt: folder, git branch, model, session cost, context-fill bar. |
+| [vendor-workbench](plugins/vendor-workbench) | Developer-only `/vendor` pane for upstream skill checks, diffs, merges, skips and lint. Install only on the development machine. |
 | [toolbox](plugins/toolbox) | `◆ Toolbox` in the prompt footer (or `/toolbox`) opens toggles. **Pro View** (on by default) redraws the transcript in Tokyo Night. |
 
 ## Shell: `cc` and on-demand MCP
@@ -133,7 +134,8 @@ commit it was last synced to. `merge` = still close to upstream; `watch` = heavi
 adapted, port changes by hand.
 
 ```
-python3 scripts/vendor-sync.py               # what changed upstream, per skill
+python3 scripts/vendor-sync.py fetch         # refresh upstream clones (network)
+python3 scripts/vendor-sync.py               # cached upstream status
 python3 scripts/vendor-sync.py diff teach    # their delta only, without our edits
 python3 scripts/vendor-sync.py merge teach   # 3-way merge into our copy, bumps sha
 python3 scripts/vendor-sync.py skip grill-me # seen it, took what we wanted, bumps sha

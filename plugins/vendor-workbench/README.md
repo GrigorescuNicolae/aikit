@@ -1,0 +1,14 @@
+# vendor-workbench
+
+A developer-only Claude Code mod. `/vendor` opens a compact pane in the aikit checkout with
+cached upstream status, explicit Check (network fetch), Diff, Merge, Skip, and Lint.
+Close it with Escape, the Close button, or the frame’s ×. It does nothing on session startup, refuses use outside the aikit repository, and
+requires seeing a diff and confirming before Merge or Skip. The workbench invokes
+`../../scripts/vendor-sync.py` and `../../scripts/lint-skills.py`; those remain the
+source of truth and work independently in a terminal or CI.
+
+Install **only on the development machine** with `/plugin install vendor-workbench@aikit`.
+Its marketplace listing makes it available elsewhere but never installs it there.
+If a merge reports conflicts or unhandled additions/deletions, the recorded upstream
+SHA does not advance. Resolve the files manually and reconcile the SHA with care;
+never assume the workbench has marked a partial merge complete.

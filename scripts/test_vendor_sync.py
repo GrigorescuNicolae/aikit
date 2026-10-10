@@ -1,0 +1,80 @@
+"""Offline fixtures for vendor-sync's SHA invariants."""
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).with_name('vendor-sync.py')
+spec = importlib.util.spec_from_file_location('vendor_sync', SCRIPT)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+def git(path, *args):
+    return subprocess.run(['git', *args], cwd=path, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class VendorSyncTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.local, self.upstream = base / 'local', base / 'upstream'
+        self.local.mkdir(); self.upstream.mkdir()
+        for repo in (self.local, self.upstream):
+            git(repo, 'init', '-q')
+            git(repo, 'config', 'user.email', 'test@example.com')
+            git(repo, 'config', 'user.name', 'Test')
+        (self.upstream / 'skill').mkdir()
+        (self.upstream / 'skill/SKILL.md').write_text('base\n')
+        git(self.upstream, 'add', '.'); git(self.upstream, 'commit', '-qm', 'base')
+        self.base = git(self.upstream, 'rev-parse', 'HEAD')
+        (self.local / 'skills/demo').mkdir(parents=True)
+        (self.local / 'skills/demo/SKILL.md').write_text('base\n')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'base')
+        git(self.upstream, 'branch', '-M', 'main')
+        git(self.upstream, 'remote', 'add', 'origin', str(self.upstream))
+        git(self.upstream, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/main')
+        self.entry = {'from': 'skill', 'to': 'skills/demo', 'sha': self.base, 'mode': 'merge'}
+        self.original = mod.ROOT
+        mod.ROOT = self.local
+        mod.CACHE = self.local / '.vendor-cache'
+        self.addCleanup(lambda: setattr(mod, 'ROOT', self.original))
+
+    def advance(self, text, extra=None):
+        (self.upstream / 'skill/SKILL.md').write_text(text)
+        if extra:
+            (self.upstream / 'skill' / extra).write_text('new\n')
+        git(self.upstream, 'add', '.'); git(self.upstream, 'commit', '-qm', 'upstream')
+
+    def test_clean_merge(self):
+        self.advance('new\n')
+        self.assertTrue(mod.merge(self.entry, self.upstream))
+        self.assertEqual((self.local / 'skills/demo/SKILL.md').read_text(), 'new\n')
+
+    def test_conflict_does_not_count_as_complete(self):
+        self.advance('theirs\n')
+        (self.local / 'skills/demo/SKILL.md').write_text('ours\n')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'local edit')
+        self.assertFalse(mod.merge(self.entry, self.upstream))
+        self.assertIn('<<<<<<<', (self.local / 'skills/demo/SKILL.md').read_text())
+
+    def test_new_file_does_not_count_as_complete(self):
+        self.advance('new\n', 'NEW.md')
+        self.assertFalse(mod.merge(self.entry, self.upstream))
+
+    def test_dirty_destination_refuses(self):
+        self.advance('new\n')
+        (self.local / 'skills/demo/SKILL.md').write_text('dirty\n')
+        with self.assertRaises(SystemExit):
+            mod.merge(self.entry, self.upstream)
+
+    def test_escape_refuses(self):
+        with self.assertRaises(SystemExit):
+            mod.safe_local('../outside')
+
+
+if __name__ == '__main__':
+    unittest.main()
