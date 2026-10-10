@@ -27,6 +27,15 @@ Then browse and install:
 
 Not sure which one? Install `productivity` and run `/ask`.
 
+### Mods
+
+Mods change Claude Code's own interface. They hook the engine (`hooks/register.tsx`) instead of adding skills.
+
+| Mod | What it changes |
+|-----|-----------------|
+| [statusline](plugins/statusline) | A band above the prompt: folder, git branch, model, session cost, context-fill bar. |
+| [toolbox](plugins/toolbox) | `◆ Toolbox` in the prompt footer (or `/toolbox`) opens toggles. **Pro View** (on by default) redraws the transcript in Tokyo Night. |
+
 ## Shell: `cc` and on-demand MCP
 
 MCP servers bind at process start, so instead of auto-starting every server in
@@ -63,7 +72,7 @@ Both shells share `shell/aikit_mcp.py`, so they behave the same.
 aikit/
 ├─ .claude-plugin/
 │  └─ marketplace.json      # marketplace manifest
-├─ plugins/                 # one directory per plugin
+├─ plugins/                 # one directory per plugin (skills and mods)
 ├─ mcp-profiles/            # on-demand MCP servers: common/ linux/ windows/
 ├─ shell/                   # cc + mcp for fish and PowerShell, installers
 └─ secrets.env.example      # variables the profiles reference (values never committed)
@@ -97,6 +106,20 @@ allowlist, every backticked slash-command reference resolves, `${CLAUDE_PLUGIN_R
 sibling `.md` links exist, versions match between the two manifests and were bumped
 against `origin/main`, `vendor.json` is well-formed, and MCP profiles hold no literal
 secrets, home paths, or Windows paths outside `windows/`.
+
+### Developing a mod
+
+A mod is a plugin whose `hooks/hooks.json` names a TypeScript module. Check it with:
+
+```
+claude plugin validate ./plugins/<mod>       # what it hooks, state contract
+claude plugin test ./plugins/<mod>           # its tests/*.test.tsx
+```
+
+For live editing, run `claude --plugin-dir ./plugins/<mod>`: the session reloads the mod
+when a turn that changed it ends. The engine writes the API types into
+`plugins/<mod>/.claude-plugin/types/` (gitignored) on load, so `tsc -p plugins/<mod>`
+type-checks it.
 
 ### Skills copied from other repos
 

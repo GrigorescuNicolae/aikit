@@ -1,0 +1,12 @@
+/* Tokyo Night */
+export const BLUE = '#7aa2f7'
+export const CYAN = '#7dcfff'
+export const GREEN = '#9ece6a'
+export const RED = '#f7768e'
+export const PURPLE = '#bb9af7'
+export const YELLOW = '#e0af68'
+export const ORANGE = '#ff9e64'
+export const COMMENT = '#565f89'
+export const FOREGROUND = '#c0caf5'
+export const HIGHLIGHT = '#292e42'
+export const CODE_BG = '#1f2335'

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin.json",
+  "name": "statusline",
+  "displayName": "Statusline",
+  "version": "0.1.0",
+  "description": "A band above the prompt: project folder, git branch, model, session cost and a colored context-fill bar.",
+  "author": {
+    "name": "Grigorescu Nicolae",
+    "email": "grigorescu.ncl@gmail.com"
+  },
+  "repository": "https://github.com/GrigorescuNicolae/aikit",
+  "license": "MIT",
+  "keywords": [
+    "mod",
+    "statusline",
+    "context",
+    "cost",
+    "git"
+  ],
+  "types": "./types/index.d.ts"
+}

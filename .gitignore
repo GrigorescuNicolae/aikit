@@ -19,3 +19,8 @@ __pycache__/
 
 # vendor-sync.py upstream clones
 .vendor-cache/
+
+# Mods: engine-written types and compiled output
+plugins/*/.claude-plugin/types/
+plugins/statusline/**/*.js
+plugins/toolbox/**/*.js

@@ -89,6 +89,40 @@
       "author": {
         "name": "Grigorescu Nicolae"
       }
+    },
+    {
+      "name": "statusline",
+      "source": "./plugins/statusline",
+      "description": "A band above the prompt: project folder, git branch, model, session cost and a colored context-fill bar.",
+      "version": "0.1.0",
+      "category": "mods",
+      "keywords": [
+        "mod",
+        "statusline",
+        "context",
+        "cost",
+        "git"
+      ],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
+    },
+    {
+      "name": "toolbox",
+      "source": "./plugins/toolbox",
+      "description": "Toolbox above the prompt (footer button or /toolbox) with toggles. Pro View, on by default, draws the transcript in Tokyo Night: tool icons and durations, colored diffs, markdown and mermaid sequence diagrams, per-turn tokens and cache hit.",
+      "version": "0.1.0",
+      "category": "mods",
+      "keywords": [
+        "mod",
+        "transcript",
+        "theme",
+        "tokyo-night",
+        "diff"
+      ],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
     }
   ]
 }

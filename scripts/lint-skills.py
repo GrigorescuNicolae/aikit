@@ -136,8 +136,19 @@ def check_skills(skill_files: list[Path]) -> dict[str, str]:
 	return names
 
 
+def mod_commands() -> set[str]:
+	"""Slash commands mods register at run time with $.command.register({ name })."""
+	register = re.compile(r"command\.register\(\s*\{\s*name:\s*['\"]([\w:-]+)['\"]")
+	found = set()
+	for path in PLUGINS.glob("*/hooks/**/*"):
+		if path.suffix in (".ts", ".tsx", ".js", ".mjs") and path.is_file():
+			found.update(register.findall(path.read_text(encoding="utf-8")))
+	return found
+
+
 def check_references(skill_files: list[Path], names: dict[str, str]) -> None:
 	plugin_names = {p.name for p in PLUGINS.iterdir() if p.is_dir()}
+	known = names.keys() | EXTERNAL_SKILLS | mod_commands()
 	docs = skill_files + [ROOT / "README.md"] + sorted(PLUGINS.glob("*/README.md"))
 
 	# Every `/skill` or `/plugin:skill` written in backticks must resolve.
@@ -147,7 +158,7 @@ def check_references(skill_files: list[Path], names: dict[str, str]) -> None:
 			for plugin, skill in slash.findall(line):
 				if plugin and plugin not in plugin_names:
 					fail(f"{rel(path)}:{line_no}", f"references `/{plugin}:{skill}` -- no plugin `{plugin}`")
-				elif skill not in names and skill not in EXTERNAL_SKILLS:
+				elif skill not in known:
 					fail(f"{rel(path)}:{line_no}", f"references `/{skill}` -- no such skill")
 
 	# Bundled resources are referenced by path; a split or rename silently breaks them.
