@@ -9,8 +9,13 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/teach` | Turns the current directory into a persistent teaching workspace. Claude interviews you for a mission, curates trusted sources, then delivers the topic as short, self-contained HTML lessons across many sessions. |
 | `/grill-me` | A relentless interview that stress-tests a plan, design, or decision. Claude maps your thinking as a design tree and works it in rounds until nothing is silently assumed. |
 | `/to-questionnaire` | Turns a decision you can't answer alone into a Markdown questionnaire for the person who can. Claude interviews you about the *send*, then writes the document. |
+| `/ask` | Which skill do I need? Routes you to one skill across all aikit plugins, and says whether it is typed or automatic. |
+| `/show-me` | Explains the current topic visually: pseudocode, call trees, file trees, diffs, Mermaid, or one focused HTML page. |
+| `/unslop` | Rewrites prose to remove AI writing tells (em dashes, emoji headings, filler, hedging), then verifies only the wording changed. |
+| `/wait-what` | The last answer didn't land: re-pitch it with context, short sentences, one idea each. |
+| `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
 
-> `/teach`, `/grill-me` and `/to-questionnaire` are user-invocable only (`disable-model-invocation: true`) — type them to start. The `grilling` skill behind `/grill-me` is model-invocable, so Claude may also offer it when you ask to have your thinking stress-tested.
+> Every skill here except `grilling` is user-invocable only (`disable-model-invocation: true`) — type them to start. The `grilling` skill behind `/grill-me` is model-invocable, so Claude may also offer it when you ask to have your thinking stress-tested.
 
 ## `/teach`
 

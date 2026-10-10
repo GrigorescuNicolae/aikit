@@ -7,6 +7,14 @@
 		"bradautomates": {
 			"repo": "https://github.com/bradautomates/claude-video",
 			"license": "MIT"
+		},
+		"humanlayer": {
+			"repo": "https://github.com/humanlayer/skills",
+			"license": "MIT"
+		},
+		"cursor": {
+			"repo": "https://github.com/cursor/plugins",
+			"license": "MIT (pstack/LICENSE)"
 		}
 	},
 	"skills": {
@@ -44,6 +52,48 @@
 			"from": "skills/watch",
 			"to": "plugins/media/skills/watch",
 			"sha": "03ceb42f7fa2c4439aca01752118044baabffb8f"
+		},
+		"show-me": {
+			"source": "humanlayer",
+			"mode": "merge",
+			"from": "plugins/show-me/skills/show-me",
+			"to": "plugins/productivity/skills/show-me",
+			"sha": "ca7c8088db69e315a8b2deea43820270457f8f3c"
+		},
+		"unslop": {
+			"source": "cursor",
+			"mode": "watch",
+			"from": "pstack/skills/unslop",
+			"to": "plugins/productivity/skills/unslop",
+			"sha": "d73344bee8cf22e53b9d5f4cf5749d38ba38c174"
+		},
+		"wait-what": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/productivity/wait-what",
+			"to": "plugins/productivity/skills/wait-what",
+			"sha": "d81f3a183412e71a5b1e84ca21bc1a35eea03a60"
+		},
+		"retro": {
+			"source": "mattpocock",
+			"mode": "watch",
+			"from": "skills/engineering/retro",
+			"to": "plugins/engineering/skills/retro",
+			"sha": "d81f3a183412e71a5b1e84ca21bc1a35eea03a60"
+		},
+		"diagnosing-bugs": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/diagnosing-bugs",
+			"to": "plugins/engineering/skills/diagnosing-bugs",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
+		},
+		"prototype": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/prototype",
+			"to": "plugins/engineering/skills/prototype",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
 		}
 	}
 }

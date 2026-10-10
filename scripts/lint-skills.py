@@ -25,7 +25,7 @@ PLUGINS = ROOT / "plugins"
 
 # Skills deliberately left model-invocable (no `disable-model-invocation: true`).
 # Adding a name here is a decision: the model may fire it without the user typing.
-MODEL_INVOCABLE = {"grilling"}
+MODEL_INVOCABLE = {"grilling", "diagnosing-bugs", "prototype"}
 
 # Optional router skill that hardcodes the catalogue; checked only once it exists.
 ROUTER = "ask"

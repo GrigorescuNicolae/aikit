@@ -1,0 +1,98 @@
+---
+name: ask
+disable-model-invocation: true
+description: Point me at the right skill for what I'm doing. Use when unsure which command to run, when new to the aikit plugins, or to see what is available end to end.
+argument-hint: "[what you're trying to do — free text; omit to be asked]"
+allowed-tools: ["AskUserQuestion", "Read", "Glob"]
+---
+
+# Ask — Which Skill Do I Need?
+
+Route the user to the right skill. Answer with **one recommendation**, a one-line
+reason, and at most two alternatives. Do not dump the whole table unless they ask
+for the overview.
+
+## How to answer
+
+1. If `$ARGUMENTS` describes a situation, match it below and recommend.
+2. If `$ARGUMENTS` is empty, ask **one** `AskUserQuestion`: where are they — *understanding
+   something*, *planning it*, *explaining it*, *writing it*, or *looking back*? Then
+   recommend from that branch.
+3. If nothing fits, say so plainly and suggest the closest thing, or plain
+   conversation. Not every task needs a skill.
+4. State whether the recommendation is **typed** or **automatic** (below) — this is
+   the single most common source of confusion.
+5. If the recommended skill's plugin is not installed, say which one to install:
+   `/plugin install <plugin>@aikit`.
+
+## Typed vs automatic
+
+- **Typed** — you type the slash command. Almost everything here. It will not fire on its own.
+- **Automatic** — `grilling`, `diagnosing-bugs`, `prototype`. They engage on their own
+  when the work matches. You *can* still name one to force it.
+
+---
+
+## Understanding
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| "What's in this video/recording?" | `/watch` | media |
+| "Wait, what?" — the last answer didn't land, re-pitch it plainly | `/wait-what` | productivity |
+| "Too much text, show me" — the current topic as call trees, file trees, diffs, Mermaid, or an HTML page | `/show-me` | productivity |
+| Learn a topic properly, over many sessions | `/teach` | productivity |
+| "Something's broken — why?" A bug, a failure, a slowdown | `diagnosing-bugs` *(automatic)* | engineering |
+
+## Planning
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| Loose idea or plan, want it stress-tested | `/grill-me` | productivity |
+| Open decisions to settle mid-task, no command typed | `grilling` *(automatic)* | productivity |
+| A decision only someone else can answer — send them a questionnaire | `/to-questionnaire` | productivity |
+| Unsure whether a state model feels right, or what a UI should look like — build a throwaway to find out | `prototype` *(automatic)* | engineering |
+
+## Explaining with a diagram
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| The diagram lives in Markdown (README, PR, wiki, docs) | `/mermaid` | diagrams |
+| A polished standalone PNG/SVG, dense layout, brand icons | `/d2` | diagrams |
+
+Both share one house style, so pick by **surface**, not taste. `/show-me` is for
+understanding something *now*; `/mermaid` and `/d2` produce a diagram that is kept.
+
+## Writing
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| Prose reads as AI-generated — em dashes, emoji, bold everywhere | `/unslop` | productivity |
+
+`/unslop` is a wording pass, not a review: it rewrites prose in place and verifies
+that tables, tags and code came out unchanged. It is English-first — on other
+languages it applies only the structural rules and reports which ones it skipped.
+
+## Looking back
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| Turn this session's corrections or a PR's review comments into checks, conventions, `CLAUDE.md` pointers | `/retro` | engineering |
+
+## Meta
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| Branch this conversation into a new Orca tab, keep this one as it is | `/fork-tab` | productivity |
+| Nothing here fits — is there a public skill for it? | `find-skills` (installed separately, not part of aikit) | — |
+
+---
+
+## Rules
+
+- **Recommend one thing.** A list of eight options is the problem this skill exists
+  to solve.
+- **Say typed or automatic** every time.
+- **"No skill needed" is a valid answer.** Say it when it's true.
+- **Keep this file current.** It hardcodes the catalogue, so adding or renaming a
+  skill anywhere in aikit means editing this table in the same change —
+  `scripts/lint-skills.py` fails until you do. A stale router is worse than no router.

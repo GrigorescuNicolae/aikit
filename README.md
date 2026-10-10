@@ -20,8 +20,12 @@ Then browse and install:
 
 | Plugin | Description | Skills |
 |--------|-------------|--------|
-| [media](plugins/media) | Media skills for Claude Code. | `/watch` |
-| [productivity](plugins/productivity) | Productivity skills for Claude Code. | `/teach` · `/grill-me` · `/to-questionnaire` |
+| [productivity](plugins/productivity) | Routing, planning, explaining and writing helpers. Start with `/ask`. | `/ask` · `/teach` · `/grill-me` · `/to-questionnaire` · `/show-me` · `/unslop` · `/wait-what` · `/fork-tab` |
+| [media](plugins/media) | Give Claude eyes and ears on video. | `/watch` |
+| [diagrams](plugins/diagrams) | Diagrams in one house style: Markdown-native or polished PNG/SVG. | `/mermaid` · `/d2` |
+| [engineering](plugins/engineering) | Debugging, prototyping, retrospectives. | `diagnosing-bugs` · `prototype` *(automatic)* · `/retro` |
+
+Not sure which one? Install `productivity` and run `/ask`.
 
 ## Shell: `cc` and on-demand MCP
 

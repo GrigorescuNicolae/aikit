@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin.json",
+  "name": "engineering",
+  "displayName": "Engineering",
+  "version": "0.1.0",
+  "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers.",
+  "author": {
+    "name": "Grigorescu Nicolae",
+    "email": "grigorescu.ncl@gmail.com"
+  },
+  "repository": "https://github.com/GrigorescuNicolae/aikit",
+  "license": "MIT",
+  "keywords": [
+    "engineering",
+    "retro",
+    "review",
+    "conventions",
+    "lint",
+    "debugging",
+    "prototype",
+    "design"
+  ]
+}
