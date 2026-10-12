@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "productivity",
   "displayName": "Productivity",
-  "version": "0.2.0",
-  "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop (strip AI writing tells), /wait-what (re-pitch), /fork-tab (fork the conversation into an Orca tab).",
+  "version": "0.3.0",
+  "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /fork-tab (fork the conversation into an Orca tab).",
   "author": {
     "name": "Grigorescu Nicolae",
     "email": "grigorescu.ncl@gmail.com"

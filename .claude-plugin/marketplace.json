@@ -31,8 +31,8 @@
     {
       "name": "productivity",
       "source": "./plugins/productivity",
-      "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop (strip AI writing tells), /wait-what (re-pitch), /fork-tab (fork the conversation into an Orca tab).",
-      "version": "0.2.0",
+      "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /fork-tab (fork the conversation into an Orca tab).",
+      "version": "0.3.0",
       "category": "productivity",
       "keywords": [
         "productivity",
@@ -55,8 +55,8 @@
     {
       "name": "engineering",
       "source": "./plugins/engineering",
-      "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers.",
-      "version": "0.1.0",
+      "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec and /to-tickets turn a plan into a spec issue and vertical-slice tickets; /implement works a spec or ticket test-first; /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit and /ponytail-debt report on a whole repo.",
+      "version": "0.2.0",
       "category": "development",
       "keywords": [
         "engineering",
@@ -66,7 +66,9 @@
         "lint",
         "debugging",
         "prototype",
-        "design"
+        "design",
+        "ponytail",
+        "simplicity"
       ],
       "author": {
         "name": "Grigorescu Nicolae"

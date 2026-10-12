@@ -20,10 +20,10 @@ Then browse and install:
 
 | Plugin | Description | Skills |
 |--------|-------------|--------|
-| [productivity](plugins/productivity) | Routing, planning, explaining and writing helpers. Start with `/ask`. | `/ask` · `/teach` · `/grill-me` · `/to-questionnaire` · `/show-me` · `/unslop` · `/wait-what` · `/fork-tab` |
+| [productivity](plugins/productivity) | Routing, planning, explaining and writing helpers. Start with `/ask`. | `/ask` · `/teach` · `/grill-me` · `/to-questionnaire` · `/show-me` · `/unslop` · `/humanizer` · `/wait-what` · `/fork-tab` |
 | [media](plugins/media) | Give Claude eyes and ears on video. | `/watch` |
 | [diagrams](plugins/diagrams) | Diagrams in one house style: Markdown-native or polished PNG/SVG. | `/mermaid` · `/d2` |
-| [engineering](plugins/engineering) | Debugging, prototyping, retrospectives. | `diagnosing-bugs` · `prototype` *(automatic)* · `/retro` |
+| [engineering](plugins/engineering) | Debugging, prototyping, test-first implementation, design, review, retrospectives. | `diagnosing-bugs` · `prototype` · `tdd` · `codebase-design` · `code-review` · `ponytail` · `ponytail-review` · `verification-before-completion` *(automatic)* · `/to-spec` · `/to-tickets` · `/implement` · `/ponytail-audit` · `/ponytail-debt` · `/retro` |
 
 Not sure which one? Install `productivity` and run `/ask`.
 

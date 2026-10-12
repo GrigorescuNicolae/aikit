@@ -12,6 +12,7 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/ask` | Which skill do I need? Routes you to one skill across all aikit plugins, and says whether it is typed or automatic. |
 | `/show-me` | Explains the current topic visually: pseudocode, call trees, file trees, diffs, Mermaid, or one focused HTML page. |
 | `/unslop` | Rewrites prose to remove AI writing tells (em dashes, emoji headings, filler, hedging), then verifies only the wording changed. |
+| `/humanizer` | Deeper rewrite of AI-sounding prose, organised by pattern (staging, rhythm by rule, inflation, formatting, chat leftovers, wrong reader), strongest tells first. Keeps every claim and adds none. |
 | `/wait-what` | The last answer didn't land: re-pitch it with context, short sentences, one idea each. |
 | `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
 
@@ -89,6 +90,11 @@ productivity/
 ```
 
 ## Credits
+
+`/humanizer` is vendored from [blader/humanizer](https://github.com/blader/humanizer), MIT — see
+[LICENSE-humanizer](LICENSE-humanizer). Verbatim except `disable-model-invocation: true`. It overlaps
+`/unslop` on purpose while the two are compared; keep one once that is settled.
+
 
 All skills here are vendored from [mattpocock/skills](https://github.com/mattpocock/skills) (`skills/productivity/`), MIT licensed — see [LICENSE-upstream](LICENSE-upstream). Write-ups: [teach](https://www.aihero.dev/skills-teach), [grill-me](https://www.aihero.dev/skills-grill-me), [to-questionnaire](https://www.aihero.dev/skills-to-questionnaire).
 

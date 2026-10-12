@@ -15,6 +15,18 @@
 		"cursor": {
 			"repo": "https://github.com/cursor/plugins",
 			"license": "MIT (pstack/LICENSE)"
+		},
+		"ponytail": {
+			"repo": "https://github.com/DietrichGebert/ponytail",
+			"license": "MIT (plugins/engineering/LICENSE-ponytail)"
+		},
+		"blader": {
+			"repo": "https://github.com/blader/humanizer",
+			"license": "MIT (plugins/productivity/LICENSE-humanizer)"
+		},
+		"obra": {
+			"repo": "https://github.com/obra/superpowers",
+			"license": "MIT (plugins/engineering/LICENSE-superpowers)"
 		}
 	},
 	"skills": {
@@ -93,6 +105,90 @@
 			"mode": "merge",
 			"from": "skills/engineering/prototype",
 			"to": "plugins/engineering/skills/prototype",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
+		},
+		"ponytail": {
+			"source": "ponytail",
+			"mode": "merge",
+			"from": "skills/ponytail",
+			"to": "plugins/engineering/skills/ponytail",
+			"sha": "9b58c1ffb790c075ca32e70a89cf1d80588f4abf"
+		},
+		"ponytail-review": {
+			"source": "ponytail",
+			"mode": "merge",
+			"from": "skills/ponytail-review",
+			"to": "plugins/engineering/skills/ponytail-review",
+			"sha": "9b58c1ffb790c075ca32e70a89cf1d80588f4abf"
+		},
+		"ponytail-audit": {
+			"source": "ponytail",
+			"mode": "merge",
+			"from": "skills/ponytail-audit",
+			"to": "plugins/engineering/skills/ponytail-audit",
+			"sha": "9b58c1ffb790c075ca32e70a89cf1d80588f4abf"
+		},
+		"ponytail-debt": {
+			"source": "ponytail",
+			"mode": "merge",
+			"from": "skills/ponytail-debt",
+			"to": "plugins/engineering/skills/ponytail-debt",
+			"sha": "9b58c1ffb790c075ca32e70a89cf1d80588f4abf"
+		},
+		"tdd": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/tdd",
+			"to": "plugins/engineering/skills/tdd",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
+		},
+		"implement": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/implement",
+			"to": "plugins/engineering/skills/implement",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
+		},
+		"code-review": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/code-review",
+			"to": "plugins/engineering/skills/code-review",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
+		},
+		"codebase-design": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/codebase-design",
+			"to": "plugins/engineering/skills/codebase-design",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
+		},
+		"humanizer": {
+			"source": "blader",
+			"mode": "merge",
+			"from": "SKILL.md",
+			"to": "plugins/productivity/skills/humanizer",
+			"sha": "225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8"
+		},
+		"verification-before-completion": {
+			"source": "obra",
+			"mode": "merge",
+			"from": "skills/verification-before-completion",
+			"to": "plugins/engineering/skills/verification-before-completion",
+			"sha": "bb92a77741419a4ab5f06e711a283343f1ada0c3"
+		},
+		"to-tickets": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/to-tickets",
+			"to": "plugins/engineering/skills/to-tickets",
+			"sha": "49dd158d1076134a641b33efb035946536778336"
+		},
+		"to-spec": {
+			"source": "mattpocock",
+			"mode": "merge",
+			"from": "skills/engineering/to-spec",
+			"to": "plugins/engineering/skills/to-spec",
 			"sha": "49dd158d1076134a641b33efb035946536778336"
 		}
 	}

@@ -28,7 +28,8 @@ for the overview.
 ## Typed vs automatic
 
 - **Typed** — you type the slash command. Almost everything here. It will not fire on its own.
-- **Automatic** — `grilling`, `diagnosing-bugs`, `prototype`. They engage on their own
+- **Automatic** — `grilling`, `diagnosing-bugs`, `prototype`, `tdd`, `codebase-design`, `code-review`,
+  `ponytail`, `ponytail-review`, `verification-before-completion`. They engage on their own
   when the work matches. You *can* still name one to force it.
 
 ---
@@ -51,6 +52,22 @@ for the overview.
 | Open decisions to settle mid-task, no command typed | `grilling` *(automatic)* | productivity |
 | A decision only someone else can answer — send them a questionnaire | `/to-questionnaire` | productivity |
 | Unsure whether a state model feels right, or what a UI should look like — build a throwaway to find out | `prototype` *(automatic)* | engineering |
+| The plan is settled in conversation — write it up as a spec issue | `/to-spec` | engineering |
+| A plan or spec is too big for one go — split it into vertical-slice tickets with blockers | `/to-tickets` | engineering |
+
+## Writing code
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| Implement a spec or a ticket end to end, test-first at agreed seams | `/implement` | engineering |
+| Build a feature or fix a bug test-first, red → green | `tdd` *(automatic)* | engineering |
+| Write or fix code with the smallest complete change: reuse, stdlib, no unrequested abstractions | `ponytail` *(automatic)* | engineering |
+| Design or deepen a module's interface, decide where a seam goes | `codebase-design` *(automatic)* | engineering |
+| Review a diff, branch or PR: correctness, safety, load, missing tests, what to cut | `ponytail-review` *(automatic)* | engineering |
+| Review a branch against the repo's coding standards and the originating issue, side by side | `code-review` *(automatic)* | engineering |
+| About to say "done" or "tests pass": prove it with a fresh run first | `verification-before-completion` *(automatic)* | engineering |
+| Audit a whole repo or folder the same way, ranked report, changes nothing | `/ponytail-audit` | engineering |
+| List the deliberate `shortcut:` comments as a debt ledger | `/ponytail-debt` | engineering |
 
 ## Explaining with a diagram
 
@@ -67,6 +84,7 @@ understanding something *now*; `/mermaid` and `/d2` produce a diagram that is ke
 | Situation | Skill | Plugin |
 |---|---|---|
 | Prose reads as AI-generated — em dashes, emoji, bold everywhere | `/unslop` | productivity |
+| Same goal, deeper pass: rewrite AI-sounding prose by pattern, strongest tells first, without adding or dropping facts | `/humanizer` | productivity |
 
 `/unslop` is a wording pass, not a review: it rewrites prose in place and verifies
 that tables, tags and code came out unchanged. It is English-first — on other
