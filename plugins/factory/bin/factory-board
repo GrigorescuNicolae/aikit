@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""factory-board: read and move cards on the factory's GitHub Project board.
+
+    factory-board items                  every issue card: number, title, status, labels, pr, pr_state
+    factory-board status <issue>         the card's Status
+    factory-board move <issue> <Status>  set the card's Status
+    factory-board add <issue> [Status]   put an issue on the board (default Backlog)
+    factory-board ensure                 the 7 columns and the factory labels exist
+    factory-board create <title>         new project linked to this repo, then ensure
+    factory-board list                   the owner's projects ranked by how many columns match
+
+Options: --config <path> (default <repo>/.claude/factory/config.json). `create` and `list`
+take --owner and --repo instead of a config.
+
+Exit 0 ok, 3 card not on the board, 64 usage, 66 no config, 69 gh failure.
+Ported from EricTechPro/super-board's super-board-card.sh (MIT).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from factory_core import COLORS, COLUMNS, LABELS  # noqa: E402
+from factory_gh import (EXIT_GH, EXIT_USAGE, cache_file, die, gh_json, graphql,  # noqa: E402
+                        load_config, repo_slug, run)
+
+IDS_Q = """query($owner:String!,$number:Int!){ repositoryOwner(login:$owner){ ... on ProjectV2Owner {
+  projectV2(number:$number){ id field(name:"Status"){ ... on ProjectV2SingleSelectField {
+    id options { id name color description } } } } } } }"""
+
+ITEMS_Q = """query($owner:String!,$number:Int!,$after:String){ repositoryOwner(login:$owner){ ... on ProjectV2Owner {
+  projectV2(number:$number){ items(first:100, after:$after){ totalCount pageInfo{ hasNextPage endCursor }
+    nodes{ id fieldValueByName(name:"Status"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } }
+      content{ __typename ... on Issue { number title url state labels(first:30){ nodes{ name } }
+        closedByPullRequestsReferences(first:5, includeClosedPrs:true){ nodes{ number state } } } } } } } } } }"""
+
+CARD_Q = """query($owner:String!,$name:String!,$issue:Int!){ repository(owner:$owner,name:$name){
+  issue(number:$issue){ id projectItems(first:20){ nodes{ id project{ number owner{ ... on User{login} ... on Organization{login} } }
+    fieldValueByName(name:"Status"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } } } } } } }"""
+
+SET_M = """mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){ updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,
+  fieldId:$f,value:{singleSelectOptionId:$o}}){ projectV2Item{ id } } }"""
+
+ADD_M = """mutation($p:ID!,$c:ID!){ addProjectV2ItemById(input:{projectId:$p,contentId:$c}){ item{ id } } }"""
+
+FIELD_M = """mutation($id:ID!,$opts:[ProjectV2SingleSelectFieldOptionInput!]!){ updateProjectV2Field(input:{fieldId:$id,
+  singleSelectOptions:$opts}){ projectV2Field{ ... on ProjectV2SingleSelectField{ options{ id name } } } } }"""
+
+
+class Board:
+	def __init__(self, cfg: dict):
+		self.cfg = cfg
+		self.owner, self.number = cfg["project"]["owner"], int(cfg["project"]["number"])
+		self.repo = repo_slug(cfg)
+		self.cache = cache_file(cfg)
+
+	def ids(self, fresh: bool = False) -> dict:
+		if not fresh and self.cache.is_file():
+			return json.loads(self.cache.read_text())
+		project = graphql(IDS_Q, owner=self.owner, number=self.number)["repositoryOwner"]["projectV2"]
+		if not project or not project.get("field"):
+			die(f"project {self.owner}/{self.number} or its Status field not found", EXIT_GH)
+		ids = {"project": project["id"], "field": project["field"]["id"], "options": project["field"]["options"]}
+		self.cache.write_text(json.dumps(ids))
+		return ids
+
+	def items(self) -> list[dict]:
+		nodes, after, total = [], None, None
+		while True:
+			conn = graphql(ITEMS_Q, owner=self.owner, number=self.number, after=after)["repositoryOwner"]["projectV2"]["items"]
+			total = conn["totalCount"]
+			nodes += conn["nodes"]
+			if not conn["pageInfo"]["hasNextPage"]:
+				break
+			after = conn["pageInfo"]["endCursor"]
+		if len(nodes) != total:
+			die(f"board read incomplete: {len(nodes)} of {total} items", EXIT_GH)
+		out = []
+		for node in nodes:
+			c = node.get("content") or {}
+			if c.get("__typename") != "Issue":
+				continue
+			prs = (c.get("closedByPullRequestsReferences") or {}).get("nodes") or []
+			pr = max(prs, key=lambda p: p["number"]) if prs else None
+			out.append({"number": c["number"], "title": c["title"], "url": c["url"], "state": c["state"],
+			            "status": (node.get("fieldValueByName") or {}).get("name") or "",
+			            "labels": [l["name"] for l in c["labels"]["nodes"]],
+			            "pr": pr and pr["number"], "pr_state": pr and pr["state"], "item": node["id"]})
+		return sorted(out, key=lambda i: i["number"])
+
+	def card(self, issue: int) -> tuple[str | None, str, str]:
+		"""(item id or None, Status, issue node id)."""
+		owner, name = self.repo.split("/")
+		node = graphql(CARD_Q, owner=owner, name=name, issue=issue)["repository"]["issue"]
+		if not node:
+			die(f"#{issue} not found in {self.repo}", 3)
+		for it in node["projectItems"]["nodes"]:
+			p = it["project"]
+			if p["number"] == self.number and (p["owner"].get("login") or "").lower() == self.owner.lower():
+				return it["id"], (it.get("fieldValueByName") or {}).get("name") or "", node["id"]
+		return None, "", node["id"]
+
+	def move(self, issue: int, status: str) -> None:
+		item, _, _ = self.card(issue)
+		if not item:
+			die(f"#{issue} is not on project {self.owner}/{self.number}", 3)
+		self._set(item, status)
+		print(f"moved #{issue} -> {status}")
+
+	def _set(self, item: str, status: str) -> None:
+		# Option ids change when someone edits the columns: re-read once before giving up.
+		for fresh in (False, True):
+			ids = self.ids(fresh)
+			option = next((o["id"] for o in ids["options"] if o["name"] == status), None)
+			if option:
+				graphql(SET_M, p=ids["project"], i=item, f=ids["field"], o=option)
+				return
+		die(f"Status '{status}' is not a column on project {self.owner}/{self.number}", 3)
+
+	def add(self, issue: int, status: str) -> None:
+		item, _, node = self.card(issue)
+		if not item:
+			item = graphql(ADD_M, p=self.ids()["project"], c=node)["addProjectV2ItemById"]["item"]["id"]
+		self._set(item, status)
+		print(f"#{issue} on the board in {status}")
+
+
+def ensure(owner: str, number: int, repo: str, cache=None) -> None:
+	"""Every factory column and label exists. Existing options are passed back unchanged,
+	so their ids (and every card's Status) survive; only missing columns are added."""
+	project = graphql(IDS_Q, owner=owner, number=number)["repositoryOwner"]["projectV2"]
+	field = project and project.get("field")
+	if not field:
+		die(f"project {owner}/{number} has no single-select Status field", EXIT_GH)
+	have = {o["name"].lower(): o for o in field["options"]}
+	opts = [{k: o[k] for k in ("name", "color", "description")} for o in field["options"]]
+	missing = [c for c in COLUMNS if c.lower() not in have]
+	opts += [{"name": c, "color": COLORS[c], "description": ""} for c in missing]
+	if missing:
+		graphql(FIELD_M, id=field["id"], opts=opts)
+		if cache is not None and cache.is_file():
+			cache.unlink()
+	print(f"columns: {'added ' + ', '.join(missing) if missing else 'all present'}")
+	for name, (color, desc) in LABELS.items():
+		run(["gh", "label", "create", name, "--repo", repo, "--color", color, "--description", desc, "--force"])
+	print(f"labels: {', '.join(LABELS)}")
+
+
+def main() -> None:
+	ap = argparse.ArgumentParser(prog="factory-board", description=__doc__.split("\n")[0])
+	ap.add_argument("--config")
+	ap.add_argument("--owner")
+	ap.add_argument("--repo")
+	ap.add_argument("verb", choices=["items", "status", "move", "add", "ensure", "create", "list"])
+	ap.add_argument("args", nargs="*")
+	a = ap.parse_args()
+
+	if a.verb in ("create", "list"):
+		if not a.owner:
+			die("--owner is required", EXIT_USAGE)
+		if a.verb == "list":
+			projects = gh_json("project", "list", "--owner", a.owner, "--format", "json", "--limit", "50")["projects"]
+			ranked = []
+			for p in projects:
+				if p.get("closed"):
+					continue
+				f = graphql(IDS_Q, owner=a.owner, number=p["number"])["repositoryOwner"]["projectV2"].get("field") or {}
+				names = {o["name"].lower() for o in f.get("options", [])}
+				ranked.append({"number": p["number"], "title": p["title"], "url": p.get("url"),
+				               "matches": sum(c.lower() in names for c in COLUMNS)})
+			print(json.dumps(sorted(ranked, key=lambda r: (-r["matches"], -r["number"])), indent=1))
+			return
+		if not a.args or not a.repo:
+			die("usage: create <title> --owner <o> --repo <owner/name>", EXIT_USAGE)
+		p = gh_json("project", "create", "--owner", a.owner, "--title", a.args[0], "--format", "json")
+		run(["gh", "project", "link", str(p["number"]), "--owner", a.owner, "--repo", a.repo])
+		ensure(a.owner, p["number"], a.repo)
+		print(json.dumps({"number": p["number"], "url": p.get("url"), "title": a.args[0]}))
+		return
+
+	board = Board(load_config(a.config))
+	if a.verb == "items":
+		print(json.dumps(board.items(), indent=1))
+	elif a.verb == "status" and len(a.args) == 1:
+		print(board.card(int(a.args[0]))[1])
+	elif a.verb == "move" and len(a.args) == 2:
+		board.move(int(a.args[0]), a.args[1])
+	elif a.verb == "add" and len(a.args) in (1, 2):
+		board.add(int(a.args[0]), a.args[1] if len(a.args) == 2 else "Backlog")
+	elif a.verb == "ensure":
+		ensure(board.owner, board.number, board.repo, board.cache)
+	else:
+		die(f"bad arguments for {a.verb}; see factory-board --help", EXIT_USAGE)
+
+
+if __name__ == "__main__":
+	main()

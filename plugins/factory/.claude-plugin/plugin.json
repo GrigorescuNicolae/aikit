@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin.json",
+  "name": "factory",
+  "displayName": "Factory",
+  "version": "0.1.0",
+  "description": "Personal build → QA → review pipeline over a GitHub Project board. /factory run takes Ready cards through test-first building, QA with evidence and an independent review with an adversarial truth-check, and leaves each as a PR ready for you to merge. It never merges.",
+  "author": {
+    "name": "Grigorescu Nicolae",
+    "email": "grigorescu.ncl@gmail.com"
+  },
+  "repository": "https://github.com/GrigorescuNicolae/aikit",
+  "license": "MIT",
+  "keywords": [
+    "factory",
+    "pipeline",
+    "kanban",
+    "github-projects",
+    "tdd",
+    "review",
+    "workflow"
+  ],
+  "dependencies": [
+    "engineering",
+    "productivity"
+  ]
+}

@@ -69,6 +69,13 @@ for the overview.
 | Audit a whole repo or folder the same way, ranked report, changes nothing | `/ponytail-audit` | engineering |
 | List the deliberate `shortcut:` comments as a debt ledger | `/ponytail-debt` | engineering |
 
+## Shipping
+
+| Situation | Skill | Plugin |
+|---|---|---|
+| A board of ready issues: build, test and review them unattended, leave PRs for me to merge | `/factory` | factory |
+| The lanes the factory runs; not for direct use | `factory-build` · `factory-qa` · `factory-review` *(automatic)* | factory |
+
 ## Explaining with a diagram
 
 | Situation | Skill | Plugin |

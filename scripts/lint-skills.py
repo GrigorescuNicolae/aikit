@@ -29,6 +29,7 @@ MODEL_INVOCABLE = {
 	"grilling", "diagnosing-bugs", "prototype",
 	"tdd", "code-review", "codebase-design", "ponytail", "ponytail-review",
 	"verification-before-completion",
+	"factory-build", "factory-qa", "factory-review",
 }
 
 # Optional router skill that hardcodes the catalogue; checked only once it exists.

@@ -24,6 +24,7 @@ Then browse and install:
 | [media](plugins/media) | Give Claude eyes and ears on video. | `/watch` |
 | [diagrams](plugins/diagrams) | Diagrams in one house style: Markdown-native or polished PNG/SVG. | `/mermaid` · `/d2` |
 | [engineering](plugins/engineering) | Debugging, prototyping, test-first implementation, design, review, retrospectives. | `diagnosing-bugs` · `prototype` · `tdd` · `codebase-design` · `code-review` · `ponytail` · `ponytail-review` · `verification-before-completion` *(automatic)* · `/to-spec` · `/to-tickets` · `/implement` · `/ponytail-audit` · `/ponytail-debt` · `/retro` |
+| [factory](plugins/factory) | Build → QA → review pipeline over a GitHub Project board; leaves PRs ready for you to merge. | `/factory` · `factory-build` · `factory-qa` · `factory-review` *(automatic, run by the pipeline)* |
 
 Not sure which one? Install `productivity` and run `/ask`.
 

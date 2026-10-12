@@ -32,7 +32,7 @@
       "name": "productivity",
       "source": "./plugins/productivity",
       "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /fork-tab (fork the conversation into an Orca tab).",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "category": "productivity",
       "keywords": [
         "productivity",
@@ -136,6 +136,25 @@
         "vendor",
         "skills",
         "development"
+      ],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
+    },
+    {
+      "name": "factory",
+      "source": "./plugins/factory",
+      "description": "Personal build → QA → review pipeline over a GitHub Project board: /factory run takes Ready cards through test-first building, QA with evidence and an independent review, and leaves each as a PR ready for you to merge. Never merges.",
+      "version": "0.1.0",
+      "category": "development",
+      "keywords": [
+        "factory",
+        "pipeline",
+        "kanban",
+        "github-projects",
+        "tdd",
+        "review",
+        "workflow"
       ],
       "author": {
         "name": "Grigorescu Nicolae"

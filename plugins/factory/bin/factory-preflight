@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""factory-preflight: is a Ready card worth building? The mechanical half of the check.
+
+    factory-preflight --issues 12,14 [--config <path>] [--files a/b.py,c/d.py] [--threshold 0.6]
+    factory-preflight --guide      print the rules the pre-flight agent follows
+
+Prints JSON keyed by issue number: verdict (proceed | hold | sequence), tag
+(done | in-progress | unclear | overlap | clean), reason, evidence, blocked_by,
+conflict_with, and near-miss candidates for the agent to judge. Three list reads
+per call however many issues, plus one view per issue.
+
+Ported from EricTechPro/super-board's super-board-preflight.sh (MIT).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from factory_core import preflight  # noqa: E402
+from factory_gh import EXIT_USAGE, die, gh_json, load_config, repo_slug  # noqa: E402
+
+
+def main() -> None:
+	ap = argparse.ArgumentParser(prog="factory-preflight", description=__doc__.split("\n")[0])
+	ap.add_argument("--config")
+	ap.add_argument("--issues")
+	ap.add_argument("--guide", action="store_true")
+	ap.add_argument("--files")
+	ap.add_argument("--threshold", type=float, default=0.6)
+	a = ap.parse_args()
+	if a.guide:
+		sys.stdout.write((Path(__file__).resolve().parent.parent / "references" / "preflight.md").read_text(encoding="utf-8"))
+		return
+	if not a.issues or not re.fullmatch(r"[0-9]+(,[0-9]+)*", a.issues):
+		die(f"--issues must be numbers: {a.issues}", EXIT_USAGE)
+	repo = repo_slug(load_config(a.config))
+
+	merged = gh_json("pr", "list", "--repo", repo, "--state", "merged", "--limit", "100", "--json", "number,title,body")
+	open_prs = gh_json("pr", "list", "--repo", repo, "--state", "open", "--limit", "100",
+	                   "--json", "number,title,body,headRefName,files")
+	closed = gh_json("issue", "list", "--repo", repo, "--state", "closed", "--limit", "100",
+	                 "--json", "number,title,body,stateReason")
+	board = Path(__file__).resolve().parent / "factory-board"
+	cards = json.loads(subprocess.run([sys.executable, str(board), "items"] + (["--config", a.config] if a.config else []),
+	                                  capture_output=True, text=True, check=True).stdout)
+	targets = [gh_json("issue", "view", n, "--repo", repo, "--json", "number,title,body") for n in a.issues.split(",")]
+	files = a.files.split(",") if a.files else None
+	print(json.dumps(preflight(targets, merged, open_prs, closed, cards, files, a.threshold), indent=1))
+
+
+if __name__ == "__main__":
+	main()
