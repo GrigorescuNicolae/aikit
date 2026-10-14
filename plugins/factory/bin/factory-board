@@ -37,6 +37,15 @@ ITEMS_Q = """query($owner:String!,$number:Int!,$after:String){ repositoryOwner(l
       content{ __typename ... on Issue { number title url state labels(first:30){ nodes{ name } }
         closedByPullRequestsReferences(first:5, includeClosedPrs:true){ nodes{ number state } } } } } } } } } }"""
 
+REPO_ITEMS_Q = """query($owner:String!,$name:String!,$after:String){ repository(owner:$owner,name:$name){
+  issues(first:100,after:$after){ pageInfo{hasNextPage endCursor} nodes{
+    __typename number title url state labels(first:30){nodes{name}}
+    closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number state}}
+    projectItems(first:100){pageInfo{hasNextPage} nodes{id isArchived
+      project{number owner{... on User{login} ... on Organization{login}}}
+      fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}
+  }} }}"""
+
 CARD_Q = """query($owner:String!,$name:String!,$issue:Int!){ repository(owner:$owner,name:$name){
   issue(number:$issue){ id projectItems(first:20){ nodes{ id project{ number owner{ ... on User{login} ... on Organization{login} } }
     fieldValueByName(name:"Status"){ ... on ProjectV2ItemFieldSingleSelectValue{ name } } } } } } }"""
@@ -78,6 +87,12 @@ class Board:
 			after = conn["pageInfo"]["endCursor"]
 		if len(nodes) != total:
 			die(f"board read incomplete: {len(nodes)} of {total} items", EXIT_GH)
+		# GitHub's project connection can lag behind issue memberships (including partial results).
+		# Reconcile both connections by item ID, without re-adding cards.
+		recovered = {n["id"]: n for n in nodes}
+		for node in self._repo_items():
+			recovered[node["id"]] = node
+		nodes = list(recovered.values())
 		out = []
 		for node in nodes:
 			c = node.get("content") or {}
@@ -90,6 +105,26 @@ class Board:
 			            "labels": [l["name"] for l in c["labels"]["nodes"]],
 			            "pr": pr and pr["number"], "pr_state": pr and pr["state"], "item": node["id"]})
 		return sorted(out, key=lambda i: i["number"])
+
+	def _repo_items(self) -> list[dict]:
+		owner, name = self.repo.split("/")
+		nodes, after = [], None
+		while True:
+			conn = graphql(REPO_ITEMS_Q, owner=owner, name=name, after=after)["repository"]["issues"]
+			for issue in conn["nodes"]:
+				memberships = issue.pop("projectItems")
+				if memberships["pageInfo"]["hasNextPage"]:
+					die(f"#{issue['number']}: project memberships truncated; cannot safely read board", EXIT_GH)
+				for item in memberships["nodes"]:
+					p = item["project"]
+					if not item["isArchived"] and p["number"] == self.number and (p["owner"].get("login") or "").lower() == self.owner.lower():
+						nodes.append({"id": item["id"], "fieldValueByName": item.get("fieldValueByName"), "content": issue})
+			if not conn["pageInfo"]["hasNextPage"]:
+				break
+			after = conn["pageInfo"]["endCursor"]
+		if nodes:
+			print(f"factory: recovered {len(nodes)} repo cards from issue memberships; checking GitHub project connection consistency", file=sys.stderr)
+		return nodes
 
 	def card(self, issue: int) -> tuple[str | None, str, str]:
 		"""(item id or None, Status, issue node id)."""
