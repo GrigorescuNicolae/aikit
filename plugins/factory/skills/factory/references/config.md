@@ -34,7 +34,7 @@
 | `truth_gate` | `off`, `non-trivial` (diff ≥ 10 lines or security/auth/payments/migration label) or `always` |
 | `truth_threshold` | adversarial-review confidence below this moves the card to Blocked |
 | `max_workers` | 0 = every free card in a wave; a number caps the wave width |
-| `runs_dir` | where QA evidence and the run log go |
+| `runs_dir` | where QA evidence goes; no local run journal |
 | `target.url` | optional running app for QA to test against |
 
 Machine-local state, gitignored by onboard: `.claude/factory/cache/` (board ids),

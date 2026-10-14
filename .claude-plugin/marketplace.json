@@ -145,7 +145,7 @@
       "name": "factory",
       "source": "./plugins/factory",
       "description": "Personal build → QA → review pipeline over a GitHub Project board: /factory run takes Ready cards through test-first building, QA with evidence and an independent review, and leaves each as a PR ready for you to merge. Never merges.",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "category": "development",
       "keywords": [
         "factory",
