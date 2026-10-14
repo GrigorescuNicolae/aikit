@@ -17,6 +17,36 @@ Read these before you start, all under `${CLAUDE_PLUGIN_ROOT}`:
 Commands on your PATH: `factory-board`, `factory-pr-body`. Read the config JSON for
 `base_branch`, `owner_login`, `max_pr_lines` and `rebuild_cap`.
 
+Read `${CLAUDE_PLUGIN_ROOT}/references/workflow-checks.md` for the prepare/finalize contract.
+The workflow runs independent Standards/Spec agents; never invoke `engineering:code-review`
+or spawn agents here. `engineering:implement` is manual, not part of the Builder.
+
+## Prepare
+
+Follow First pass steps 1–6, then the local verification in step 7. For a rebuild, read the
+existing unresolved findings before fixing them. Commit a local checkpoint after checks;
+do not push, create a PR or move to QA yet. Capture the starting remote/PR head as `remoteHeadSha` (empty for a new branch). Record
+the pinned full head/base/merge-base,
+changed-line count and config gates, then return `prepared`. Keep the worktree for the
+finalizer. A blocked/human-gate preparation still follows the existing Block contract.
+
+## Finalize
+
+Read the supplied checkpoint, separate Standards/Spec results and decision. Confirm the
+worktree HEAD still equals `headSha`. A missing/failed check is not a local-review pass:
+follow the workflow's failed-gate instruction, preserve work, and do not hand off to QA.
+For actionable Standards or Spec findings, fix in scope and reverify. An unresolvable Spec
+finding takes the human gate. If fixes changed code, create a NEW local checkpoint and
+return `prepared` with incremented `revisionAttempt`; the workflow reruns independent
+checks. Do not publish until the checks refer to the final checkpoint. Bounded repeated
+failures are blocked, never accepted to escape the loop.
+
+Once the gate passes, run verification-before-completion and continue First pass steps
+8–11 (or the rebuild publication steps). For an existing PR compare its remote head to
+`remoteHeadSha`, not the unpublished local checkpoint; push that verified local checkpoint
+normally, verify the resulting remote head and use the reviewed `headSha` for body edits.
+Do not create another code commit after checks. Do not repeat implementation from scratch.
+
 ## First pass
 
 1. **Worktree.** `git fetch origin`. Branch `issue-N-<kebab-title>` (at most 6 words). If a
@@ -36,9 +66,9 @@ Commands on your PATH: `factory-board`, `factory-pr-body`. Read the config JSON 
    Stay under `max_pr_lines` changed lines (lockfiles and generated files don't count).
    Growing past it: push what you have, comment a split proposal (vertical slices, each under
    the cap), move the card to Blocked with reason ❓, and stop.
-7. **Verify.** Run the repo's checks for what you touched (tests, typecheck, lint).
-   `engineering:verification-before-completion`, then `engineering:code-review` with
-   `git merge-base HEAD origin/<base_branch>` as the fixed point. Fix its Standards findings.
+7. **Verify.** Run the repo's checks for what you touched (tests, typecheck, lint), then
+   `engineering:verification-before-completion`. Prepare returns a local checkpoint to the
+   workflow's independent Standards/Spec reviewers; publication waits for Finalize.
 8. **Commit and push** in the writing-standard format, `Refs #N` (the PR closes it).
 9. **Draft PR**: `factory-pr-body --skeleton > body.md`, fill the `status`, `problem`,
    `solution`, `ac` (every criterion unchecked), `history` (one builder row), `risk` blocks,
@@ -61,7 +91,8 @@ bounced it.
    fix: fix the code, not just the thread.
 4. Resolve each fixed thread:
    `gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t}){thread{isResolved}}}' -f t=<threadId>`
-5. Verify as in step 7, commit, push. Every `[builder]` thread must be resolved before you leave.
+5. Verify as in step 7 and prepare a checkpoint. Finalize after independent checks, then
+   commit/push as needed. Every `[builder]` thread must be resolved before you leave.
 6. Rewrite `status` and `solution`, append a `history` row (`factory-pr-body` with
    `--expect-head` = the head you just pushed), report, move to QA, remove the worktree.
 
@@ -76,6 +107,8 @@ is clean, and return `human-gate`.
 
 ## Return
 
+Prepare or a changed-checkpoint Finalize returns `prepared` as in workflow-checks.
+Only a successful publication returns the existing terminal shape.
 End with the structured result your prompt asks for: `status` (`advanced` when the card is
 in QA, `blocked` / `human-gate` when it is in Blocked, `failed` when you could not finish),
 `column` (where the card is now), `detail` (one line), and `prUrl` / `branch` when they exist.

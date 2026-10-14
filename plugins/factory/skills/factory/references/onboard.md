@@ -14,7 +14,7 @@ Run each; fix what you can, ask only for what needs the user.
 | git repo with an `origin` on GitHub | `git remote get-url origin` | stop: factory needs a GitHub repo |
 | gh signed in | `gh auth status` | ask the user to run `! gh auth login` |
 | gh has the `project` scope | `gh auth status` lists `project` among the token scopes | ask the user to run `! gh auth refresh -s project,read:project` |
-| engineering and productivity plugins | the Skill tool can load `engineering:tdd` and `productivity:humanizer` | tell the user: `/plugin install engineering@aikit` and `productivity@aikit` |
+| engineering and productivity plugins | installed skill metadata includes `engineering:tdd` and `productivity:grilling` (do not invoke an interview or a user-only skill as a presence check) | tell the user: `/plugin install engineering@aikit` and `productivity@aikit` |
 | dynamic workflows on | the Workflow tool is available in this session | tell the user to turn on Dynamic workflows in `/config` |
 | clean tree | `git status --porcelain` empty | warn only; runs need it clean |
 

@@ -14,6 +14,7 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/unslop` | Rewrites prose to remove AI writing tells (em dashes, emoji headings, filler, hedging), then verifies only the wording changed. |
 | `/humanizer` | Deeper rewrite of AI-sounding prose, organised by pattern (staging, rhythm by rule, inflation, formatting, chat leftovers, wrong reader), strongest tells first. Keeps every claim and adds none. |
 | `/wait-what` | The last answer didn't land: re-pitch it with context, short sentences, one idea each. |
+| `/communication-style` | Applies the personal CD communication profile: conclusion first, evidence, recommendations and an eight-line default limit. Explicit activation for the current conversation; no automatic loading or config changes. |
 | `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
 
 > Every skill here except `grilling` is user-invocable only (`disable-model-invocation: true`) — type them to start. The `grilling` skill behind `/grill-me` is model-invocable, so Claude may also offer it when you ask to have your thinking stress-tested.
@@ -84,6 +85,7 @@ productivity/
    │  ├─ RESOURCES-FORMAT.md
    │  ├─ LEARNING-RECORD-FORMAT.md
    │  └─ GLOSSARY-FORMAT.md
+   ├─ communication-style/SKILL.md
    ├─ grill-me/SKILL.md   # user-invocable entry point
    ├─ grilling/SKILL.md   # the method
    └─ to-questionnaire/SKILL.md
@@ -96,7 +98,9 @@ productivity/
 `/unslop` on purpose while the two are compared; keep one once that is settled.
 
 
-All skills here are vendored from [mattpocock/skills](https://github.com/mattpocock/skills) (`skills/productivity/`), MIT licensed — see [LICENSE-upstream](LICENSE-upstream). Write-ups: [teach](https://www.aihero.dev/skills-teach), [grill-me](https://www.aihero.dev/skills-grill-me), [to-questionnaire](https://www.aihero.dev/skills-to-questionnaire).
+`communication-style` is a local skill based on the user-provided communication profile.
+
+The original teaching and planning skills are vendored from [mattpocock/skills](https://github.com/mattpocock/skills) (`skills/productivity/`), MIT licensed — see [LICENSE-upstream](LICENSE-upstream). Write-ups: [teach](https://www.aihero.dev/skills-teach), [grill-me](https://www.aihero.dev/skills-grill-me), [to-questionnaire](https://www.aihero.dev/skills-to-questionnaire).
 
 Changes made when packaging them as a plugin:
 

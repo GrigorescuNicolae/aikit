@@ -5,8 +5,8 @@ Adapted from EricTechPro/super-board's `writing-standard.md` (MIT).
 
 ## Rules
 
-- Run prose through `productivity:humanizer` when it is installed. Without it, use the
-  plain-words rules at the bottom.
+- Use the plain-words rules at the bottom. `productivity:humanizer` is user-only;
+  workers must not invoke it or reproduce it after a rejected invocation.
 - One step per line. Never chain steps with arrows in Problem, Context or steps.
 - Embed screenshots pinned to a commit sha:
   `![desktop](https://github.com/<o>/<r>/raw/<sha>/<path>)`. Never a branch URL (the branch

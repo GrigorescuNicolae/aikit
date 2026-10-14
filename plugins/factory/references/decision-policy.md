@@ -21,23 +21,23 @@ the skill set from the prose.
 | Type label | Skills, in this order |
 | --- | --- |
 | `bug` | `engineering:diagnosing-bugs` → `engineering:tdd` |
-| `feature` | `engineering:implement` → `engineering:tdd` → `engineering:codebase-design` |
-| `ux` | `engineering:implement` → `engineering:tdd` |
+| `feature` | `engineering:tdd` → `engineering:codebase-design` |
+| `ux` | `engineering:tdd` |
 | `refactor`, `tech-debt` | `engineering:codebase-design` → `engineering:tdd` |
 | `tests` | `engineering:tdd` (no product code) |
 | `docs` | none; **skip `tdd`**, there is no behaviour to pin |
 | *(no type label)* | `engineering:tdd` |
 
-Order matters: diagnose before writing the red test; implement against the spec before
-reaching for design vocabulary. Multiple type labels: first matching row, top to bottom.
+Order matters: diagnose before writing the red test; implement the acceptance criteria with
+TDD, consulting design vocabulary when the change names a new seam or module. Multiple type labels: first matching row, top to bottom.
 
 **Always, on top of the row:**
 
 - `engineering:ponytail`: once the problem is understood, before the first line of code.
 - `engineering:verification-before-completion`: before the final commit, no exceptions.
-- `engineering:code-review`: once against your own diff, with the merge-base as the fixed
-  point (`git merge-base HEAD origin/<base>`), so it never stops to ask for one. Fix its
-  Standards findings; a Spec finding you cannot close in scope is a human gate.
+- Independent Standards and Spec checks against the checkpoint merge-base/head: launched
+  by the workflow, not through `engineering:code-review` inside a lane. Fix Standards
+  findings; a Spec finding you cannot close in scope is a human gate.
 
 **When the situation calls for it:** `engineering:to-tickets` never (that is lint's);
 `engineering:codebase-design` when the change names a new module or seam.
@@ -45,13 +45,19 @@ reaching for design vocabulary. Multiple type labels: first matching row, top to
 **Precedence.** A `Skills:` line in the issue body replaces the row outright. The
 always-list applies either way.
 
-Invoke each with the Skill tool before writing code. If a skill name is not found, try the
-bare name (`tdd`), and if that fails too, say so in the lane report and follow the rules
-written here instead.
+Invoke the available leaf skills with the Skill tool before writing code. A genuinely
+missing name may be tried once without its namespace. An invocation explicitly forbidden
+by the harness is not a missing name: never retry under an alias or reproduce the reserved
+skill. If the ticket requires it, take the human gate. `implement` and `humanizer` remain
+manual skills and are not part of automatic factory routing. Workers never spawn agents;
+the workflow owns independent checks. Use codebase-design for vocabulary only, not its
+optional multi-agent design exercise.
 
 ## Testing
 
 - **Discipline** is `engineering:tdd`: seams, red then green, assertions on behaviour.
+  Use seams already agreed in the ticket/spec. A new unsettled seam is a human gate;
+  do not invent user approval or invoke an interactive interview in a worker.
 - **Placement**: walk down and stop at the first rung that still reproduces the behaviour.
   (1) call the module directly: unit. (2) wire real collaborators: integration.
   (3) drive a browser: end-to-end. (4) needs a live third party: not a test; note the gap.

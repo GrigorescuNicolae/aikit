@@ -12,6 +12,33 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/writing-standard.md` and
 `${CLAUDE_PLUGIN_ROOT}/references/block-template.md`. Use `engineering:tdd` for every test
 you write and `${CLAUDE_PLUGIN_ROOT}/references/decision-policy.md` → Testing for where it goes.
 
+Read `${CLAUDE_PLUGIN_ROOT}/references/workflow-checks.md` for modes. Never spawn a
+nested auditor; the workflow owns it.
+
+## Prepare
+
+Establish the worktree/range and criteria. Inspect labels AND changed code for auth, money,
+security or data-loss risk BEFORE reading the Builder narrative. If sensitive, return a
+`prepared` checkpoint with `auditRequired: true` and keep the clean worktree; no independent
+check has happened yet. The workflow runs the read-only qa-test-gap brief as a sibling.
+If not sensitive, perform all Steps below in this call and return the normal terminal exit
+with explicit `auditRequired: false`. Sensitive/unknown audit state cannot return early advanced.
+Capture the remote/PR head before changes as `remoteHeadSha`.
+
+## Finalize
+
+For a sensitive checkpoint, verify HEAD equals the supplied head. Read the independent
+ledger/witnesses and local inputs. Missing/insufficient/stale audit means Block, not Pass.
+Use its High gaps in steps 5d–e: write tests red-first; required app changes mean Fail to
+Ready, not a QA implementation. Verification-gap decisions are expected here and may be
+closed by real tests, not ignored. If High-gap tests change the audited code, commit a new
+local checkpoint and return `prepared` with incremented revisionAttempt; the workflow reruns
+the independent audit against it. This applies to ALL tests and required evidence commits,
+not only High-gap fixes. Create screenshots/reports before the final audited checkpoint;
+never make an additional evidence commit after its passing audit. Human/code findings follow the existing gates. Run all
+checks and capture fresh evidence before steps 7–10. Tests/evidence commits must be
+identified explicitly; it is Review's job to check the final published head.
+
 ## Steps
 
 1. **Worktree** on the issue branch: `git fetch origin`, find `issue-N-*`,
@@ -23,8 +50,9 @@ you write and `${CLAUDE_PLUGIN_ROOT}/references/decision-policy.md` → Testing 
 4. **Test plan**: one observable test per acceptance criterion.
 5. **Test-gap check.** Scope is the diff:
    `git diff --name-only $(git merge-base HEAD origin/<base_branch>)...HEAD`.
-   For auth, money, data-loss or security changes, hand steps a–c to a read-only sub-agent
-   given only the criteria, the range and the file list, so it is not anchored on the Builder.
+   For auth, money, data-loss or security changes, use the workflow auditor's steps a–c
+   results from `${CLAUDE_PLUGIN_ROOT}/references/qa-test-gap.md`. The auditor receives
+   only criteria, pinned range and changed files, not the Builder narrative.
    a. **Ledger**: each criterion → the asserting `file:line` at unit, integration, e2e, or
       `none`. A test that runs the code but asserts nothing about the criterion is `none`.
    b. **Edge cases** for each changed input or branch: boundaries (limit−1, limit, limit+1;
@@ -43,7 +71,10 @@ you write and `${CLAUDE_PLUGIN_ROOT}/references/decision-policy.md` → Testing 
       Medium and Low go in the handoff under `Test gaps (not written)`.
 6. **Run** the tests. Evidence (logs, reports) to `docs/factory/runs/issue-N-qa-vK/`
    (K = this QA round). For UI criteria, screenshots at 1920×1080, 1024×768 and 375×667.
-   Commit tests and screenshots to the branch and push BEFORE writing comments, so image URLs resolve.
+   Ordinary QA commits tests/screenshots and pushes before comments. Sensitive QA prepares
+   these in a local checkpoint and re-audits it before pushing: verify starting remote head
+   equals remoteHeadSha, push normally, then verify it equals the audited headSha. Only then
+   write comments/body edits, so image URLs resolve. No further evidence commit after audit.
 7. **Pass**: tick each criterion in the `ac` block with its proof line, write `visual` for UI
    changes, append a `history` row, rewrite `status` (all with `factory-pr-body --expect-head`).
    Post `[qa] [report] ✅ pass · round K` on the PR and the issue, with screenshots embedded by
@@ -60,5 +91,6 @@ you write and `${CLAUDE_PLUGIN_ROOT}/references/decision-policy.md` → Testing 
 
 ## Return
 
-`status`: `advanced` (now in Review), `bounced` (back in Ready), `blocked`, or `failed`;
+Sensitive Prepare returns `prepared` with the workflow checkpoint. Ordinary QA and
+Finalize return `status`: `advanced` (now in Review), `bounced` (back in Ready), `blocked`, or `failed`;
 `column`; `detail` (one line); `prUrl` and `branch`.

@@ -12,9 +12,40 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/writing-standard.md` (report format) and
 `${CLAUDE_PLUGIN_ROOT}/references/block-template.md`. Config gives `base_branch`,
 `owner_login`, `truth_gate`, `truth_threshold`, `rebuild_cap`.
 
+Read `${CLAUDE_PLUGIN_ROOT}/references/workflow-checks.md`. The prompt selects prepare or
+finalize. Never spawn agents or invoke the nested `engineering:code-review` orchestrator.
+
+## Prepare
+
+Resolve the existing PR and pin its full live head, base and merge-base. `remoteHeadSha`
+is the same live PR head for Review. Fetch the exact
+head and use a detached worktree at that SHA. Perform Steps 2–6 below, keeping hypotheses
+and local findings in worktree-local notes for the finalizer. A real early bounce/gate
+returns its terminal result. Otherwise return `prepared` with the immutable range, actual
+labels/changed-line count and config truth gate. Do not mark ready, apply merge-ready or
+clean up the worktree yet. Independent checks have not happened.
+
+The root workflow runs Standards and Spec as separate read-only agents using the shared
+engineering code-review leaf briefs, plus Code-grounder/Historian when the truth gate
+requires them. They never see one another's findings or your local hypotheses.
+
+## Finalize
+
+Read the original checkpoint, all independent results, the workflow decision and your local
+preparation notes. Check HEAD and live PR head still equal the ORIGINAL `headSha`. A moved
+head means failed: preserve the branch, stop publication and require fresh preparation.
+Never replace the prepared SHA with a newly captured one.
+
+Continue Steps 8–11 below, including reporting on failure. Keep Standards and Spec reports
+separate; summarize neither as performed if it is missing. Combine their actionable
+findings with your local pass without allowing one clean axis to cancel another. A failed
+required check or inconclusive/below-threshold truth decision is Block 🛡, not merge-ready.
+The finalizer can be stricter than the computed gate, never less strict.
+
 ## Steps
 
-1. **Worktree**: `git worktree add .claude/worktrees/issue-N-review <branch>` on the issue branch.
+1. **Worktree**: `git worktree add --detach .claude/worktrees/issue-N-review <headSha>`
+   at the pinned PR head. Resolve/fetch the base and merge-base before the local pass.
 2. **Open threads first.** Any unresolved review thread: `[builder]` → comment, add
    `loop:rebuild-K`, move the card to Ready; `[qa]` → move to QA; both → the older one wins.
    A thread from a person that asks a question or a change → treat it as a finding below.
@@ -31,13 +62,15 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/writing-standard.md` (report format) and
    Any `not fixed` → re-open a thread per finding with its owner prefix, bounce now, skip the
    fresh pass. An unfixed Over-engineering finding alone does not bounce.
 5. **Review** with the Skill tool, scoped to the diff, never the whole codebase:
-   - `engineering:code-review` with the merge-base as the fixed point (Standards + Spec).
+   - Standards + Spec: separate root-workflow checks after preparation, not a Skill invocation here.
    - `engineering:codebase-design` vocabulary for the shape: does the change land behind a
      small interface, or widen one?
-   - `engineering:ponytail-review` on the merge-base diff for Over-engineering.
+   - `engineering:ponytail-review` on the pinned merge-base diff for correctness, safety,
+     load, tests, speed and leanness. Only actual Over-engineering is nonblocking by itself.
 6. **Rerun QA's tests**: the `Local tests:` line from QA's last report. Red → a `[qa]` thread
    quoting the failure, label `loop:rebuild-K`, move to QA, return `bounced`.
-7. **Adversarial truth-check** (see below) when `truth_gate` asks for it.
+7. **Adversarial truth-check**: root-workflow Code-grounder/Historian checks when required;
+   preparation returns a checkpoint, then Finalize consumes the results (see below).
 8. **Classify** every finding: Gap, Bug, Verification miss, Scope drift, Over-engineering.
    Severity: Blocker, Should fix, Nit. **Over-engineering is always Should fix and never
    bounces a card on its own.** A hypothesis you checked that held is not a finding: list it
@@ -60,12 +93,15 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/writing-standard.md` (report format) and
 
 ## Ready for human merge
 
-1. `HEAD=$(gh pr view P --json headRefOid -q .headRefOid)`.
-2. `factory-pr-body` with `--expect-head $HEAD`: `status` →
+1. Compare `gh pr view P --json headRefOid -q .headRefOid` with the ORIGINAL prepared
+   `headSha`. Different: return failed; never approve unreviewed code.
+2. `factory-pr-body` with `--expect-head <prepared headSha>`: `status` →
    `> [!TIP]` / `> ✅ Ready for human merge · ✅ k/n AC · Closes #N · head <sha>`; append a
    `🧐 reviewer | ✅ merge-ready` history row; adjust `risk`.
-3. `gh pr ready P` (a draft cannot be merged).
-4. `gh issue edit N --add-label merge-ready`.
+3. Recheck live head, then `gh pr ready P`. A head mismatch/helper failure stops readiness.
+4. Recheck live head, then `gh issue edit N --add-label merge-ready`. An observed concurrent
+   push invalidates readiness: remove merge-ready and report failed. The checks are not an
+   atomic GitHub transaction; record the exact reviewed SHA.
 5. Issue comment `[reviewer] [report] ✅ merge-ready · PR #P @ <sha>`, `Next: <owner_login>`.
 6. **Leave the card in Review.** Done means merged; `factory-plan` moves it once the human merges.
 
@@ -74,36 +110,18 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/writing-standard.md` (report format) and
 Runs when `truth_gate` is `always`, or `non-trivial` (the default) and the diff is at least
 10 changed lines or the issue carries a `security`, `auth`, `payments` or `migration` label.
 
-Spawn two sub-agents in parallel with the Agent tool, each with the brief below, verbatim,
-slots filled:
+The ROOT WORKFLOW starts two independent read-only agents with
+`${CLAUDE_PLUGIN_ROOT}/references/truth-check.md`: Code-grounder and Historian. A worker
+must not try Agent, substitute local self-review, or pretend the independent checks ran.
 
-- **Code-grounder**: verify every `file:line` the PR cites still exists and does what the PR claims.
-- **Historian**: `git blame` the changed lines; look for ADRs, prior incidents, reverted attempts.
-
-```
-You are the <Code-grounder | Historian> in an adversarial truth-check of PR #<P>.
-Job: <the job above>
-Read the issue acceptance criteria and the diff first and form your own hypotheses. Only then
-read the builder's summary below, as claims to check, not as the frame.
-Acceptance criteria: <paste>
-Diff: <path to the merge-base diff>
-Builder's summary (claims): <paste>
-Budget: at most 50 gh calls; prefer local git. Over budget: confidence "insufficient_data".
-Class every finding: Gap / Bug / Verification miss / Scope drift / Over-engineering / No issue.
-Severity: Blocker / Should fix / Nit.
-Over-engineering is ALWAYS Should fix and NEVER Blocker on its own. It does not lower your
-confidence score.
-Confidence 0-100 = how sure you are the PR's claims are true and the code does what the
-acceptance criteria ask. Design taste and over-building do not count against it.
-Return: findings (class, severity, file:line, one line each) and confidence.
-```
-
-Confidence = the lower of the two. After collecting, re-apply the rules yourself: an
-Over-engineering finding marked Blocker becomes Should fix; a confidence lowered only for
-over-building is re-scored without it. `insufficient_data` from either → Block 🛡 as
-inconclusive. Below `truth_threshold` (default 70) → Block 🛡. The decision is yours, not theirs.
+Confidence is the minimum of both reported numeric scores. Either insufficient_data,
+missing result or mismatched SHA/range blocks. Below `truth_threshold` (default 70) blocks;
+70 passes threshold 70. Over-engineering findings normalize to nonblocking Should fix and
+must not lower confidence. If a check explicitly scored only design taste, its evidence
+is unusable: request a fresh check, never fabricate a replacement score.
 
 ## Return
 
-`status`: `advanced` (ready for human merge, card still in Review), `bounced`, `blocked`,
+Prepare returns the workflow `prepared` checkpoint or a genuine early exit. Finalize
+returns `status`: `advanced` (ready for human merge, card still in Review), `bounced`, `blocked`,
 `human-gate`, or `failed`; `column`; `detail`; `prUrl`.

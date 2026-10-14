@@ -38,9 +38,15 @@ are happy; the next run moves it to Done. A card a lane cannot decide goes to Bl
 comment saying why, the evidence, and the steps to unblock it.
 
 The Builder routes skills by the issue's type label: `bug` → `engineering:diagnosing-bugs` →
-`tdd`; `feature` → `implement` → `tdd` → `codebase-design`; always `ponytail` before code,
-`verification-before-completion` before the commit and `code-review` on its own diff. The
-Reviewer adds `ponytail-review` and, on non-trivial diffs, two adversarial sub-agents.
+`tdd`; `feature` → `tdd` → `codebase-design`; always `ponytail` before code and
+`verification-before-completion` before the commit. The workflow launches independent
+Standards/Spec reviewers against the Builder checkpoint before publication, and again for
+Review. The Reviewer adds the full `ponytail-review`; non-trivial diffs require independent
+Code-grounder/Historian truth checks. Sensitive QA has its own independent test-gap auditor.
+
+These are sibling workflow agents, never nested Agent calls inside a lane. Lanes prepare
+an immutable checkpoint, then finalize using its independent reports. Missing results or a
+moved head cannot become merge-ready. `implement` and `humanizer` remain manual skills.
 
 ## Prerequisites
 
@@ -61,6 +67,10 @@ The plugin's `bin/` is on the Bash PATH while it is enabled. Each prints `--help
 | `factory-pr-body` | rewrite one marker block of a PR body, refusing when the head moved |
 
 Logic lives in `lib/factory_core.py`, tested offline by `scripts/test_factory.py`.
+Workflow control flow is tested against the actual script with a fake runtime:
+`node --test scripts/test_factory_wave.mjs` from the marketplace root. This covers missing
+checks, revision mismatches, confidence gates and checkpoint rechecks; it does not replace
+a real runner smoke test or an end-to-end PR run.
 
 ## Install
 
