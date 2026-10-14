@@ -121,8 +121,16 @@ Next: <owner>
 | status emoji | ✅ done · ❌ fail · ⏳ in progress · 🛑 blocked · ↩️ moved back · ⚠️ warning |
 | Next | `builder` · `qa` · `reviewer` · the config's `owner_login` · `none` |
 
-At most 8 lines of prose; evidence (command, sha, file:line) before adjectives. Machine lines
-(`Local tests:`, `blocked-by:`) go last and don't count. Screenshot tables go below.
+At most 8 lines of visible prose; evidence (command, sha, file:line) before adjectives.
+Use a Markdown heading and bold labels separated by blank lines, not an aligned plain-text
+form. Put long evidence in `<details>` with an `Evidence and checks` summary. Machine lines
+(`Local tests:`, `blocked-by:`) remain plain text at the end and don't count. Screenshots go below.
+
+**Blockers/human gates use `references/block-template.md` instead of the generic form above.**
+The visible order is blocker, Recommendation, Why, Decision needed, Work preserved, Next.
+A concrete recommendation and rationale are mandatory; listing options without a preferred
+one is not enough. Proposing a change never authorizes implementing it. These are the
+user-approved communication-style conventions; do not invoke the manual skill in workers.
 
 **Review threads** start with the lane that owns the fix, then the label:
 `[builder] [blocker] uses new Date(); replace with clock.now()`.

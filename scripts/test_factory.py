@@ -49,6 +49,20 @@ class BlockedBy(unittest.TestCase):
 		p = self.parse("## Blocked by\n- None.\n", ["blocked-by: -"])
 		self.assertEqual((p["parseable"], p["human_gated"]), (True, True))
 
+	def test_formatted_block_template_preserves_machine_blockers(self):
+		path = Path(__file__).resolve().parent.parent / "plugins/factory/references/block-template.md"
+		template = path.read_text().split("```markdown\n", 1)[1].split("```", 1)[0]
+		self.assertIn("**Recommendation:**", template)
+		self.assertIn("**Decision needed:**", template)
+		self.assertIn("<details>", template)
+		placeholder = '<issue numbers, comma-separated, or "-">'
+		for value, blockers, gated in [("-", [], True), ("32, 91", [32, 91], False)]:
+			with self.subTest(value=value):
+				comment = template.replace(placeholder, value)
+				self.assertEqual(comment.strip().splitlines()[-1], "blocked-by: " + value)
+				p = self.parse("## Blocked by\n- None.\n", [comment])
+				self.assertEqual((p["parseable"], p["blockers"], p["human_gated"]), (True, blockers, gated))
+
 	def test_bad_comment(self):
 		self.assertFalse(self.parse("", ["blocked-by: soon"])["parseable"])
 
