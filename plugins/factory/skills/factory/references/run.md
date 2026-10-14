@@ -38,10 +38,9 @@ Repeat until a step says stop.
    `{ configPath: "<absolute path to config.json>", cards: <plan.cards>, tier: "<low|medium|high>" }`.
    It runs in the background; stay responsive. If a lane agent stalls on a permission prompt,
    tell the user which command to allow.
-5. **Reconcile** when it finishes: append one line per card to
-   `<runs_dir>/<YYYY-MM-DD>.md`: `| #N | <lanesRun> | <finalStatus> | <column> | <detail> |`
-   (create the file with a header row if missing). Do not commit it from the main checkout
-   mid-run; it is committed at the end.
+5. **Reconcile** when it finishes: use the workflow result to report the wave and plan the
+   next one. The board, issue and PR hold the durable state. Never write a local run journal
+   or duplicate lane reports in the main checkout. QA evidence belongs on the issue branch.
 6. **Report** one short block per wave:
    ```
    Wave 2 · 4 cards → 2 ready for you · 1 bounced · 1 blocked
@@ -55,9 +54,9 @@ Repeat until a step says stop.
 
 ## Report at the end
 
-Columns with counts, every `merge-ready` PR link (your merge queue), every Blocked card with
-its owner, and the run log path. Then remove the lock (`rm -r .claude/factory/run.lock`) and
-offer to commit the run log.
+Columns with counts, every `merge-ready` PR link (your merge queue), and every Blocked card
+with its owner. Then remove the lock (`rm -r .claude/factory/run.lock`). Do not create or
+offer to commit a run journal; results already live on the issue and PR.
 
 ## What this session never does
 
