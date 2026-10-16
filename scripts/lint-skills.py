@@ -49,14 +49,6 @@ ROMANIAN_MARKERS = {
 	"niciun", "sterge", "afiseaza", "foloseste", "ruleaza", "sau", "din", "doar", "trebuie",
 }
 
-# Same notion of "secret" as shell/aikit_mcp.py, which scrubs these on `mcp` moves.
-SECRET_KEY = re.compile(
-	r"pass(word)?|pwd|secret|token|api[_-]?key|apikey|auth|credential|"
-	r"connection[_-]?string|conn[_-]?str|private[_-]?key",
-	re.IGNORECASE,
-)
-VAR_REF = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*(:-[^}]*)?\}")
-
 problems: list[str] = []
 
 
@@ -263,36 +255,6 @@ def check_vendor() -> None:
 			fail("vendor.json", f"`{name}` -> {entry.get('to')} is not on disk")
 
 
-# --- mcp-profiles ----------------------------------------------------------
-
-def check_mcp_profiles() -> None:
-	profiles = ROOT / "mcp-profiles"
-	if not profiles.exists():
-		return
-	for path in sorted(profiles.rglob("*.json")):
-		where = rel(path)
-		os_dir = path.parent.name
-		if path.parent.parent != profiles or os_dir not in ("common", "linux", "windows"):
-			fail(where, "profiles go in mcp-profiles/{common,linux,windows}/")
-		data = read_json(path)
-		servers = (data or {}).get("mcpServers")
-		if not isinstance(servers, dict) or list(servers) != [path.stem]:
-			fail(where, f"must hold exactly one server, named `{path.stem}` like the file")
-			continue
-
-		config = servers[path.stem]
-		for block in ("env", "headers"):
-			for key, value in (config.get(block) or {}).items():
-				if isinstance(value, str) and value and SECRET_KEY.search(key) and not VAR_REF.fullmatch(value):
-					fail(where, f"{block}.{key} holds a literal value -- use ${{VAR}} + secrets.env")
-
-		flat = json.dumps(config)
-		if re.search(r"/home/[^/$]+|[A-Za-z]:\\\\\\\\Users\\\\\\\\", flat):
-			fail(where, "hardcoded home directory -- use ${HOME} / ${USERPROFILE}")
-		if os_dir != "windows" and re.search(r"[A-Za-z]:\\\\|\.exe\b", flat):
-			fail(where, f"Windows path in {os_dir}/ -- move it to windows/")
-
-
 def main() -> int:
 	skill_files = sorted(PLUGINS.glob("*/skills/*/SKILL.md"))
 	names = check_skills(skill_files)
@@ -301,7 +263,6 @@ def main() -> int:
 	plugins = check_marketplace()
 	check_version_bumps(plugins)
 	check_vendor()
-	check_mcp_profiles()
 
 	if problems:
 		print(f"{len(problems)} problem(s):\n")

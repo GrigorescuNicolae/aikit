@@ -38,40 +38,21 @@ Mods change Claude Code's own interface. They hook the engine (`hooks/register.t
 | [vendor-workbench](plugins/vendor-workbench) | Developer-only `/vendor` pane for upstream skill checks, diffs, merges, skips and lint. Install only on the development machine. |
 | [toolbox](plugins/toolbox) | `◆ Toolbox` in the prompt footer (or `/toolbox`) opens toggles. **Pro View** (on by default) redraws the transcript in Tokyo Night. |
 
-## Shell: `cc` and on-demand MCP
+## On-demand MCP and plugin updates
 
-MCP servers bind at process start, so instead of auto-starting every server in
-every session, they live in git as profiles and are switched on per launch:
+These live in the `toolbox` mod (`◆ Toolbox` in the prompt footer, or `/toolbox`):
 
-```
-cc                         # claude
-cc -m comfy-mcp,drawio     # claude + those MCP servers, this session only
-mcp                        # move servers out of ~/.claude.json into profiles
-mcp -l                     # what's usable here / what still auto-starts
-plugins                    # update every installed plugin now (-m <marketplace>, -l to list)
-```
-
-`plugins` is the "now" button. Auto-update does the same in the background for
-marketplaces that have it on (`/plugin` → Marketplaces → Enable auto-update), a few
-minutes into a session; either way the new versions load on the next start.
-
-Install once per machine — links the commands and creates `~/.config/aikit/secrets.env`:
-
-```
-sh shell/install.sh                 # Linux, fish (add -y to accept every prompt)
-pwsh shell/install.ps1              # Windows, PowerShell
-```
-
-On Linux the commands are fish functions. `install.sh` checks for fish >= 3.5 and
-offers to install it (apt, pacman, dnf, zypper) and to make it your login shell.
-Scripts with a `#!/bin/bash` shebang keep running in bash either way.
-
-Profiles are in `mcp-profiles/{common,linux,windows}/`; a machine sees `common` plus
-its own OS. Secrets and machine paths are written as `${VAR}` (Claude expands them,
-`${VAR:-default}` works too) and set in `secrets.env`, which `cc` exports into
-claude's environment only. `secrets.env.example` lists every variable a profile
-needs; `mcp` adds entries to both when it pulls a secret out of a server config.
-Both shells share `shell/aikit_mcp.py`, so they behave the same.
+- **MCP servers** — the repo ships none; each user picks their own. A profile is a file
+  `~/.claude/mcp-profiles/<name>.json` holding a plain `{"mcpServers": {...}}` block
+  (what `claude --mcp-config` reads), e.g.
+  `{"mcpServers": {"drawio": {"command": "npx", "args": ["-y", "@drawio/mcp"]}}}`. Tick the ones you want and restart (in Orca, the same
+  session continues in a new tab) or open a forked instance with them. Servers that
+  still start by themselves from `~/.claude.json` are listed there too; one press turns
+  each into a profile. Secrets referenced as `${VAR}` go in the `env` block of
+  `~/.claude/settings.json`.
+- **Update plugins** — refreshes the marketplaces and updates every installed plugin
+  now. Auto-update does the same in the background for marketplaces that have it on;
+  either way the new versions load on the next start.
 
 ## Repo layout
 
@@ -79,10 +60,7 @@ Both shells share `shell/aikit_mcp.py`, so they behave the same.
 aikit/
 ├─ .claude-plugin/
 │  └─ marketplace.json      # marketplace manifest
-├─ plugins/                 # one directory per plugin (skills and mods)
-├─ mcp-profiles/            # on-demand MCP servers: common/ linux/ windows/
-├─ shell/                   # cc + mcp for fish and PowerShell, installers
-└─ secrets.env.example      # variables the profiles reference (values never committed)
+└─ plugins/                 # one directory per plugin (skills and mods)
 ```
 
 ## Developing a plugin
@@ -111,8 +89,7 @@ claude plugin validate ./plugins/<name>      # a single plugin
 `lint-skills.py` checks what `validate` can't: frontmatter, typed-vs-automatic
 allowlist, every backticked slash-command reference resolves, `${CLAUDE_PLUGIN_ROOT}` paths and
 sibling `.md` links exist, versions match between the two manifests and were bumped
-against `origin/main`, `vendor.json` is well-formed, and MCP profiles hold no literal
-secrets, home paths, or Windows paths outside `windows/`.
+against `origin/main`, and `vendor.json` is well-formed.
 
 ### Developing a mod
 

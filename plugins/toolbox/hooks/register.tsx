@@ -1,7 +1,8 @@
 import { atom, memberOf, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Settings } from '../types'
+import type { AutoStarting, McpState, Settings, ToolboxTab } from '../types'
+import { autoStarting, errorText, importServer, inspectLaunch, mcpProfiles, normalizeMcpMode, openMcpSession, profileIdentity, updatePlugins, MCP_MODES } from './mcp'
 
 import { markdown } from './markdown'
 import { BLUE, CYAN, GREEN, RED, PURPLE, YELLOW, ORANGE, COMMENT, FOREGROUND, HIGHLIGHT, CODE_BG } from './palette'
@@ -15,8 +16,20 @@ const isOpen = atom({ plugin: 'toolbox', key: 'isOpen' } as const, false)
 const durationMs = atom({ plugin: 'toolbox', key: 'durationMs' } as const, 0)
 const activeTurn = atom({ plugin: 'toolbox', key: 'activeTurn' } as const, null)
 const answerMetrics = atom({ plugin: 'toolbox', key: 'answerMetrics' } as const, null)
+const mcp = atom({ plugin: 'toolbox', key: 'mcp' } as const, {
+  loading: false, profiles: [], selected: [], active: [], permissionMode: 'auto', launch: null, applying: false, opened: false, autoStarting: [],
+} as McpState)
 
-const TOOLBOX_WIDTH = 44
+const TOOLBOX_WIDTH = 56
+/* profiles beyond this count go into two columns */
+const ONE_COLUMN_MAX = 5
+const tab = atom({ plugin: 'toolbox', key: 'tab' } as const, 'view' as ToolboxTab)
+
+const TABS: { key: ToolboxTab; hotkey: string; label: string }[] = [
+  { key: 'view', hotkey: 'v', label: 'View' },
+  { key: 'mcp', hotkey: 'm', label: 'MCP' },
+  { key: 'plugins', hotkey: 'u', label: 'Plugins' },
+]
 
 const TOGGLES: { key: keyof Settings; hotkey: string; label: string }[] = [
   { key: 'claudeTail', hotkey: 'p', label: 'Pro View' },
@@ -119,13 +132,98 @@ async function toggle($: EngineInterface, key: keyof Settings) {
   await $.store.set(STORE_KEY, await update($, settings, current => ({ ...current, [key]: !current[key] })))
 }
 
+/* shortcut: read from the latest settings-hook event, so a Shift+Tab mode change shows up after the next event */
+let sessionMode: string | undefined
+
+async function openMcp($: EngineInterface) {
+  let claimed = false
+  const snapshot = await update($, mcp, current => {
+    claimed = !current.loading && !current.applying
+    return claimed ? { ...current, loading: true, permissionMode: normalizeMcpMode(sessionMode), error: undefined } : current
+  })
+  if (!claimed) return
+  try {
+    const launch = snapshot.launch ?? await inspectLaunch($)
+    const profiles = await mcpProfiles($, launch.profilesDir)
+    const servers = await autoStarting($).catch(() => [])
+    const active = launch.selected.map(name => profiles.find(profile => profileIdentity(profile.name) === profileIdentity(name))?.name ?? name)
+    for (const name of active) if (!profiles.some(profile => profileIdentity(profile.name) === profileIdentity(name))) profiles.push({ name, error: 'Profile missing' })
+    profiles.sort((a, b) => a.name.localeCompare(b.name))
+    await update($, mcp, current => ({ ...current, launch, profiles, active, selected: [...active], autoStarting: servers, loading: false, error: undefined }))
+  } catch (error) {
+    await update($, mcp, current => ({ ...current, launch: null, loading: false, error: errorText(error) }))
+  }
+}
+
+
+async function selectTab($: EngineInterface, key: ToolboxTab) {
+  await update($, mcp, state => ({ ...state, error: undefined, notice: undefined, opened: false }))
+  await update($, tab, () => key)
+  if (key === 'mcp') await openMcp($)
+}
+
+/* the claim every long action takes, so two presses never run at once */
+async function busyWith($: EngineInterface, work: () => Promise<string | undefined>) {
+  let claimed = false
+  await update($, mcp, state => {
+    claimed = !state.applying && !state.loading
+    return claimed ? { ...state, applying: true, opened: false, error: undefined, notice: undefined } : state
+  })
+  if (!claimed) return
+  try {
+    const notice = await work()
+    await update($, mcp, state => ({ ...state, notice }))
+  } catch (error) {
+    await update($, mcp, state => ({ ...state, error: errorText(error) }))
+  } finally {
+    await update($, mcp, state => ({ ...state, applying: false }))
+  }
+}
+
+async function importMcp($: EngineInterface, server: AutoStarting) {
+  await busyWith($, async () => {
+    const { launch } = await read($, mcp)
+    if (!launch) throw new Error('Open the MCP list first.')
+    await importServer($, launch.profilesDir, server)
+    const [profiles, servers] = await Promise.all([mcpProfiles($, launch.profilesDir), autoStarting($)])
+    await update($, mcp, state => ({ ...state, profiles, autoStarting: servers }))
+    return `${server.name} is now a profile; it no longer starts by itself.`
+  })
+}
+
+async function refreshPlugins($: EngineInterface) {
+  await busyWith($, async () => {
+    const { updated, failed } = await updatePlugins($)
+    if (failed.length) throw new Error(`Failed: ${failed.join(', ')}`)
+    return updated.length ? `${updated.length} updated, restart to load.` : 'All up to date.'
+  })
+}
+
+async function applyMcp($: EngineInterface) {
+  await busyWith($, async () => {
+    const current = await read($, mcp)
+    if (await read($, activeTurn)) throw new Error('Wait for the current turn to finish.')
+    if (!current.launch) throw new Error('Cannot identify this Claude process.')
+    await openMcpSession($, current.launch, current.selected, current.permissionMode)
+    await update($, mcp, state => ({ ...state, opened: true }))
+    return undefined
+  })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     const stored = (await $.store.get(STORE_KEY)) as Partial<Settings> | undefined
     await update($, settings, current => ({ ...current, ...stored }))
+    await update($, mcp, state => ({ ...state, permissionMode: normalizeMcpMode(state.permissionMode), applying: false, opened: false, loading: false, notice: undefined }))
     await $.command.register({ name: 'toolbox', description: 'Open or close the toolbox' })
     return started
+  })
+
+  on('classic.*', ($, e, next) => {
+    const { permission_mode, agent_id } = e as { permission_mode?: string; agent_id?: string }
+    if (permission_mode && !agent_id) sessionMode = permission_mode
+    return next(e)
   })
 
   on('command.run', { command: 'toolbox' }, async $ => {
@@ -135,8 +233,14 @@ export const register: Register = on => {
   })
 
   on('turn.start', async ($, e, next) => {
+    if (e.agentId) return next(e)
     await update($, activeTurn, () => ({ id: e.turnId }))
-    return next(e)
+    try {
+      return await next(e)
+    } catch (error) {
+      await update($, activeTurn, turn => turn?.id === e.turnId ? null : turn)
+      throw error
+    }
   })
 
   on('session.append', { door: 'response' }, async ($, e, next) => {
@@ -176,21 +280,106 @@ export const register: Register = on => {
     if (e.props.hasSurvey || !(await read($, isOpen))) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
     const current = await read($, settings)
-    const below = await next(e)
+    const servers = await read($, mcp)
+    const active = await read($, tab)
+    const busy = await read($, activeTurn)
+    const width = Math.min(TOOLBOX_WIDTH, e.props.bodyColumns || TOOLBOX_WIDTH)
+    const locked = servers.applying || servers.loading
+    const control = (key: string, label: string, disabled: boolean, onPress: () => unknown, hotkey?: string) => disabled
+      ? <Box key={key}><Text dimColor>{hotkey ? `${hotkey}: ` : ''}{label}</Text></Box>
+      : <Button key={key} plain label={label} hotkey={hotkey} onPress={onPress} />
+    const heading = (label: string) => <Text color={COMMENT} bold>{label}</Text>
+    const status = (
+      <Box flexDirection="column">
+        {servers.error && <Text color={RED} wrap="truncate-end">✗ {servers.error}</Text>}
+        {servers.notice && <Text color={GREEN} wrap="truncate-end">✓ {servers.notice}</Text>}
+      </Box>
+    )
 
+    const view = (
+      <Box flexDirection="column">
+        {TOGGLES.map(({ key, hotkey, label }) => (
+          <Box justifyContent="space-between">
+            <Text color={FOREGROUND} dimColor={key !== 'claudeTail' && !current.claudeTail}>{label}</Text>
+            <Button key={key} hotkey={hotkey} plain label={current[key] ? '● On' : '○ Off'} onPress={() => toggle($, key)} />
+          </Box>
+        ))}
+      </Box>
+    )
+
+    const isSelected = (name: string) => servers.selected.some(selected => profileIdentity(selected) === profileIdentity(name))
+    const columns = servers.profiles.length > ONE_COLUMN_MAX ? 2 : 1
+    /* the cells a name may take: the column less the engine's "1: " and the box */
+    const nameCells = Math.floor((width - 4) / columns) - 7
+    const fit = (name: string) => name.length > nameCells ? `${name.slice(0, Math.max(1, nameCells - 1))}…` : name
+    const profileButton = (index: number) => {
+      const profile = servers.profiles[index]!
+      return control(`mcp-profile-${profile.name}`, `${isSelected(profile.name) ? '☑' : '☐'} ${fit(profile.name)}${profile.error ? ' ⚠' : ''}`,
+        locked || (!!profile.error && !isSelected(profile.name)),
+        () => update($, mcp, state => state.loading || state.applying ? state : ({ ...state, selected: isSelected(profile.name) ? state.selected.filter(name => profileIdentity(name) !== profileIdentity(profile.name)) : [...state.selected, profile.name] })),
+        index < 9 ? String(index + 1) : undefined)
+    }
+    const rows = Math.ceil(servers.profiles.length / columns)
+    const restartMode = MCP_MODES.find(mode => mode.value === normalizeMcpMode(servers.permissionMode))!
+    const mcpTab = servers.loading ? <Text color={COMMENT}>Loading profiles…</Text> : (
+      <Box flexDirection="column">
+        {heading(`Profiles ${servers.selected.length}/${servers.profiles.length}`)}
+        {servers.profiles.length === 0 && <Text color={COMMENT} wrap="wrap">None yet. Add {servers.launch?.profilesDir ?? '~/.claude/mcp-profiles'}/&lt;name&gt;.json</Text>}
+        {Array.from({ length: rows }, (_, row) => (
+          <Box key={`mcp-row-${row}`}>
+            {Array.from({ length: columns }, (_, column) => row + column * rows).filter(index => index < servers.profiles.length).map(index => (
+              <Box key={`mcp-cell-${index}`} width={Math.floor((width - 4) / columns)}>{profileButton(index)}</Box>
+            ))}
+          </Box>
+        ))}
+        {servers.autoStarting.length > 0 && (
+          <Box flexDirection="column" marginTop={1}>
+            {heading('Always on · press to make a profile')}
+            {servers.autoStarting.map((server, index) => control(`mcp-import-${index}`,
+              `↧ ${server.name}${server.project ? ` (${server.project.split(/[\\/]/).pop()})` : ''}`, locked, () => importMcp($, server)))}
+          </Box>
+        )}
+        <Box marginTop={1} justifyContent="space-between">
+          {control('mcp-mode', restartMode.label, locked,
+            () => update($, mcp, state => state.loading || state.applying ? state : ({ ...state, permissionMode: MCP_MODES[(MCP_MODES.findIndex(mode => mode.value === state.permissionMode) + 1) % MCP_MODES.length]!.value })), 'r')}
+          <Box gap={2}>
+            {control('mcp-apply', servers.launch?.restart ? (servers.applying ? 'Restarting…' : 'Restart') : (servers.applying ? 'Opening…' : 'Open new'),
+              !servers.launch || !!busy || locked, () => applyMcp($), 'a')}
+            {control('mcp-cancel', 'Reset', locked,
+              () => update($, mcp, state => state.loading || state.applying ? state : ({ ...state, selected: [...state.active], permissionMode: normalizeMcpMode(sessionMode), opened: false, error: undefined, notice: undefined })))}
+          </Box>
+        </Box>
+        {servers.permissionMode === 'bypassPermissions' && <Text color={YELLOW}>⚠ All permission checks will be skipped.</Text>}
+        {busy && <Text color={COMMENT}>Wait for the current turn to finish.</Text>}
+        {servers.opened && <Text color={GREEN} wrap="truncate-end">✓ New Claude opened; this one stays open.</Text>}
+      </Box>
+    )
+
+    const pluginsTab = (
+      <Box flexDirection="column">
+        <Text color={COMMENT} wrap="wrap">Refresh the marketplaces, then update every installed plugin.</Text>
+        <Box marginTop={1}>
+          {control('plugins-update', servers.applying ? 'Updating…' : 'Update all', locked, () => refreshPlugins($), 'a')}
+        </Box>
+      </Box>
+    )
+
+    const below = await next(e)
     return (
       <Box flexDirection="column">
         <Box justifyContent="flex-end">
-          <Box flexDirection="column" width={TOOLBOX_WIDTH} borderStyle="round" borderColor={COMMENT} paddingX={1}>
-            <Text color={ORANGE}>◆ T O O L B O X</Text>
-            <Box flexDirection="column" marginTop={1}>
-              {TOGGLES.map(({ key, hotkey, label }) => (
-                <Box justifyContent="space-between">
-                  <Text color={FOREGROUND} dimColor={key !== 'claudeTail' && !current.claudeTail}>{label}</Text>
-                  <Button key={key} hotkey={hotkey} plain label={current[key] ? '● On' : '○ Off'} onPress={() => toggle($, key)} />
-                </Box>
-              ))}
+          <Box flexDirection="column" width={width} borderStyle="round" borderColor={COMMENT} paddingX={1}>
+            <Box justifyContent="space-between">
+              <Text color={ORANGE}>◆ TOOLBOX</Text>
+              <Box gap={2}>
+                {TABS.map(({ key, hotkey, label }) => key === active
+                  ? <Text key={`tab-${key}`} color={ORANGE} bold underline>{label}</Text>
+                  : control(`tab-${key}`, label, locked, () => selectTab($, key), hotkey))}
+              </Box>
             </Box>
+            <Text color={COMMENT}>{'─'.repeat(width - 4)}</Text>
+            {active === 'view' ? view : active === 'mcp' ? mcpTab : pluginsTab}
+            {status}
           </Box>
         </Box>
         {below}
