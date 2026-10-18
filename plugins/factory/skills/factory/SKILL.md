@@ -14,6 +14,11 @@ Use AskUserQuestion for choices, approval and human gates, recommended option fi
 
 ## Entry
 
+For a new deliverable, capture the invoking checkout before resolving main-checkout state.
+Pass that path to `start.currentWorktree` so an eligible clean feature worktree is reused.
+Check existing commits belong to this task; ask if ambiguous. Announce the selected path,
+branch and reused/created mode before Build. Never auto-delete a reused workspace.
+
 - No arguments: offer an item, an idea, or an existing local deliverable through
   AskUserQuestion. Resolve ambiguous numeric IDs in the confirmed provider/project;
   never guess from a repository remote alone.

@@ -7,8 +7,11 @@ launches independent read-only leaf checks. Never write lane code in the root.
 
 ## Claim and recover
 
-1. Read `config`, then `show ID` (or `list` to select one). Use the main checkout as `repo`.
-   If already `done`, report the existing PR and return without launching any work.
+1. Capture the invoking checkout's absolute `git rev-parse --show-toplevel` before changing
+   directories or resolving the main checkout. Keep it for the first `start.currentWorktree`.
+   Read `config`, then `show ID` (or `list` to select one); shared state stays in the main
+   checkout even when `--repo` names the invoking checkout. If already `done`, report the
+   existing PR and return without launching any work.
 2. Generate a session-specific owner token. `claim ID --generation N --owner TOKEN` uses
    the latest state generation. An ambiguous/live owner blocks takeover; never remove its
    lock by age. Keep the same owner for every claimed mutation, including publication.
@@ -17,10 +20,18 @@ launches independent read-only leaf checks. Never write lane code in the root.
    not acknowledge stop. Validate approval of both plan and execution contract, requirement
    snapshot, integrated dependencies, registered worktree/branch and publication ledger.
    Relevant drift needs reapproval/reverification; tracker status alone is not spec drift.
-4. Call `start ID` for an unstarted approved deliverable. Default branch is `factory/ID`,
-   worktree `<main-checkout>/.claude/factory/worktrees/ID`; optional explicit branch/worktree
-   must be confirmed. The CLI creates them, never the worker. A completed start is
-   idempotent; partial or ambiguous resources require reconciliation, never reset/adoption.
+4. Before initial assignment, inspect the invoking branch and existing commits against the
+   approved task. If their purpose is ambiguous, ask before including that work; Git
+   cleanliness alone is not approval. Call `start ID` with `{currentWorktree:<captured path>}`.
+   A clean registered linked checkout on a non-base attached branch, without unfinished Git
+   operations or another deliverable assignment, is reused. Main/base/dirty/detached/occupied
+   candidates get a new `factory/ID` tree at `<main-checkout>/.claude/factory/worktrees/ID`.
+   Announce the returned `worktreeMode`, path and branch BEFORE Build: this is where the
+   implementation lives and must not be deleted while running. Reused worktrees are never
+   automatically deleted. Explicit `{branch,worktree}` requests create a new tree and cannot
+   be combined with `currentWorktree`. A completed start preserves its recorded identity,
+   even after changing the invoking checkout. Partial resources require reconciliation,
+   never reset/adoption; the worker never creates or selects worktrees.
 5. Resume may preserve dirty edits or a new unpinned commit in the same owned registered
    tree, invalidate old proofs and route to Build recovery. Launch Build to finish that
    work without demanding an artificial WIP commit. Changed identity, conflicts, unfinished

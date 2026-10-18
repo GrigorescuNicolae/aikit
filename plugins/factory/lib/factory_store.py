@@ -262,6 +262,10 @@ class FactoryStore:
             candidate = dict(state, **values)
             if any(k in values for k in ('revision', 'branch', 'worktree')):
                 self._verify_git(candidate, clean=True)
+                if state.get('worktree') is None:
+                    if self._assigned_elsewhere(identifier, candidate['branch'], candidate['worktree']):
+                        raise StoreError('Branch or worktree already assigned to another deliverable')
+                    state['worktreeMode'] = 'reused'
             if ('revision' in values and values['revision'] != state['revision']) or restart_build:
                 if state['stage'] in ('planning', 'build') or restart_build:
                     state['checks'] = {}
@@ -280,6 +284,9 @@ class FactoryStore:
                 if values['revision'] != state.get('revision'):
                     state['baseline'] = None
             state.update(values)
+        if 'branch' in data or 'worktree' in data:
+            with self._guard(self.deliverables / '.worktree-assignment.lock'):
+                return self._change(identifier, generation, change)
         return self._change(identifier, generation, change)
 
     def _approved_plan(self, identifier, state, required=True):
@@ -596,36 +603,78 @@ class FactoryStore:
         self._approved_plan(identifier, state)
         return state
 
+    def _assigned_elsewhere(self, identifier, branch, worktree):
+        path = Path(worktree).resolve()
+        return any(other['id'] != identifier and (
+            other.get('branch') == branch or
+            (other.get('worktree') and Path(other['worktree']).resolve() == path))
+            for other in self.list())
+
+    def _reusable_worktree(self, identifier, path):
+        worktree = _git(Path(path).resolve(), 'rev-parse', '--show-toplevel')
+        worktree = str(Path(worktree).resolve())
+        registered = _git(self.root, 'worktree', 'list', '--porcelain', '-z').split('\0')
+        if 'worktree ' + worktree not in registered:
+            raise StoreError('Current worktree belongs to another repository or is not registered')
+        branch = _git(worktree, 'rev-parse', '--abbrev-ref', 'HEAD')
+        if (Path(worktree) == self.root or branch == 'HEAD'
+                or branch == self.config()['base'].removeprefix('refs/heads/')
+                or _git(worktree, 'status', '--porcelain', '--untracked-files=all')
+                or self._assigned_elsewhere(identifier, branch, worktree)):
+            return None
+        try:
+            self._verify_identity({'branch': branch, 'worktree': worktree})
+        except StoreError:
+            # Leave unfinished Git operations alone; use an isolated new tree.
+            return None
+        return branch, worktree
+
     def start(self, identifier, generation, data):
-        if set(data) - {'branch', 'worktree'}:
-            raise StoreError('Start accepts only branch and worktree')
+        if set(data) - {'branch', 'worktree', 'currentWorktree'}:
+            raise StoreError('Start accepts only branch, worktree or currentWorktree')
         if any(not isinstance(value, str) or not value for value in data.values()):
-            raise StoreError('Start branch and worktree must be nonempty strings')
-        state = self._current(identifier, generation)
-        branch = data.get('branch', state.get('branch') or 'factory/' + identifier)
-        worktree = str(Path(data.get('worktree', state.get('worktree') or self.directory / 'worktrees' / identifier)).absolute())
-        if state.get('branch') or state.get('worktree'):
-            if state['branch'] != branch or state['worktree'] != worktree:
-                raise StoreError('Start cannot rebind existing identity')
-            self._verify_identity(state)
-            return state
-        if state['stage'] != 'build':
-            raise StoreError('Start requires Build')
-        _git(self.root, 'check-ref-format', '--branch', branch)
-        # Git owns creation safety; never reset a branch or adopt a partial resource.
-        if Path(worktree).exists():
-            raise StoreError('Worktree path exists; reconcile partial start explicitly')
-        base = _git(self.root, 'rev-parse', '--verify', self.config()['base'] + '^{commit}')
-        def change(current):
-            if current['stopRequested']:
-                raise StoreError('Stop requested')
-            if current.get('branch') or current.get('worktree'):
-                raise StoreError('Identity already assigned')
-            if _git(self.root, 'rev-parse', self.config()['base'] + '^{commit}') != base:
-                raise StoreError('Base changed during start')
-            _git(self.root, 'worktree', 'add', '-b', branch, worktree, base)
-            current.update(branch=branch, worktree=worktree, nextStep='Prepare Build then pin')
-        return self._change(identifier, generation, change)
+            raise StoreError('Start paths and branch must be nonempty strings')
+        if 'currentWorktree' in data and ('branch' in data or 'worktree' in data):
+            raise StoreError('currentWorktree cannot be combined with branch/worktree creation overrides')
+        # All initial assignment paths share this lock, before the state lock.
+        with self._guard(self.deliverables / '.worktree-assignment.lock'):
+            state = self._current(identifier, generation)
+            branch = data.get('branch', state.get('branch') or 'factory/' + identifier)
+            worktree = str(Path(data.get('worktree', state.get('worktree') or self.directory / 'worktrees' / identifier)).resolve())
+            if state.get('branch') or state.get('worktree'):
+                if state['branch'] != branch or state['worktree'] != worktree:
+                    raise StoreError('Start cannot rebind existing identity')
+                self._verify_identity(state)
+                return state
+            if state['stage'] != 'build':
+                raise StoreError('Start requires Build')
+            reuse = None
+            if 'branch' not in data and 'worktree' not in data:
+                reuse = self._reusable_worktree(identifier, data.get('currentWorktree', self.repo))
+            if reuse:
+                branch, worktree = reuse
+            else:
+                _git(self.root, 'check-ref-format', '--branch', branch)
+                if Path(worktree).exists():
+                    raise StoreError('Worktree path exists; reconcile partial start explicitly')
+            if self._assigned_elsewhere(identifier, branch, worktree):
+                raise StoreError('Branch or worktree already assigned to another deliverable')
+            base = _git(self.root, 'rev-parse', '--verify', self.config()['base'] + '^{commit}')
+            def change(current):
+                if current['stopRequested']:
+                    raise StoreError('Stop requested')
+                if current.get('branch') or current.get('worktree'):
+                    raise StoreError('Identity already assigned')
+                if reuse:
+                    if self._reusable_worktree(identifier, worktree) != reuse:
+                        raise StoreError('Current worktree changed during assignment; inspect before retry')
+                else:
+                    if _git(self.root, 'rev-parse', self.config()['base'] + '^{commit}') != base:
+                        raise StoreError('Base changed during start')
+                    _git(self.root, 'worktree', 'add', '-b', branch, worktree, base)
+                current.update(branch=branch, worktree=worktree, worktreeMode='reused' if reuse else 'created',
+                               nextStep='Prepare Build in ' + ('reused' if reuse else 'new') + ' worktree, then pin')
+            return self._change(identifier, generation, change)
 
     def pin(self, identifier, generation, data):
         if set(data) - {'restartBuild'} or ('restartBuild' in data and type(data['restartBuild']) is not bool):

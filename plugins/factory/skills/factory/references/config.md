@@ -33,7 +33,9 @@ steal an ambiguous claim; verify a prior runner stopped before explicit owner re
 Runtime files: `.claude/factory/deliverables/<id>/{plan.md,state.json}` and local reports/logs.
 State includes approval/execution digests, stage/status, branch/worktree, revision, initial
 remote head, runner evidence, independent reports, originating-stage retry counts,
-blocker/stop/owner and publication ledger. State is local, not a portable backup. Legacy
+blocker/stop/owner and publication ledger. State is local, not a portable backup. New assignments record `worktreeMode:reused|created`;
+reused trees and legacy trees without that marker never grant automatic cleanup permission.
+Branch/path assignments are reserved across deliverables, including completed ones. Legacy
 `done` stays done; missing execution settings never imply approved commands or backlinks.
 
 ## Payload contract
@@ -42,7 +44,7 @@ blocker/stop/owner and publication ledger. State is local, not a portable backup
 |---|---|
 | `create` | `id`, full Markdown `plan`, normalized requirement `source` (or null), `kind`, `complexity`, `risk`, `execution`; optional `dependencies` |
 | `approve ID` | `{planDigest,executionDigest}`; approval covers the exact plan, commands/policy and eventual push/PR; records `approvalExecutionDigest` |
-| `start ID` | Optional `{branch,worktree}`; defaults `factory/ID` and `<main-checkout>/.claude/factory/worktrees/ID`; creates safely/idempotently |
+| `start ID` | Optional `{currentWorktree}` preserves invocation identity; otherwise inspect the `--repo` checkout. Reuse an eligible linked feature tree, else create `factory/ID` under `<main-checkout>/.claude/factory/worktrees/ID`. Explicit `{branch,worktree}` forces creation and cannot combine with `currentWorktree`; repeat start preserves assigned identity |
 | `checkpoint ID` | Metadata `{risk}` (and kind/complexity only when supported) from preparation's actual effect assessment, preserving other metadata; do not invent revision SHAs |
 | `pin ID` | Optional `{restartBuild:true}`; computes Git SHAs, validates clean registered tree and preserves initial remote snapshot |
 | `baseline ID` | No payload; runs approved commands and persists runner evidence for QA |

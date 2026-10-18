@@ -52,7 +52,14 @@ Ignored local state in the primary checkout:
 metadata even inside a worktree; ignore local state/cache/worktrees, not all `.claude` or
 shared configuration. Atomic validated writes use generations, identifiable per-deliverable
 locks and reports keyed to approved plan digest, role and full head/base/merge-base SHAs.
-Several independent deliverables can coexist with separate worktrees/locks.
+Several independent deliverables can coexist with separate worktrees/locks. `start` first
+checks the invoking linked checkout: clean, attached non-base branch, no unfinished Git
+operation and no other deliverable assignment. It reuses an eligible tree, otherwise creates
+an isolated one without changing the candidate. Root asks before including commits of
+unclear purpose, then announces the selected branch/path and `worktreeMode:reused|created`.
+Reused worktrees are never automatically deleted. Use `currentWorktree` to preserve the
+invoking path when CLI calls use the main checkout; explicit branch/path overrides retain
+create-new behavior.
 
 Root claims one session owner and uses each returned generation, releasing in finally on
 success or failure after reloading state. Resume validates approval, requirement snapshot

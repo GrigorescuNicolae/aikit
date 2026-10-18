@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "factory",
   "displayName": "Factory",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "One GitHub/ADO item or idea: approve plan, verification commands and publication policy; root-driven CLI lifecycle with Build/QA preparation, independent stage checks and one final PR. Durable recovery/status/stop; no boards, tracker status changes or automatic merge.",
   "author": {
     "name": "Grigorescu Nicolae",
