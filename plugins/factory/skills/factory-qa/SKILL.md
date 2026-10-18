@@ -1,44 +1,42 @@
 ---
 name: factory-qa
-description: QA preparation for one approved local factory deliverable. Maps acceptance proof, closes test gaps red-first and collects non-scriptable evidence for the interactive root. Use only when factory assigns QA or QA remediation; never publish or manufacture runner baseline evidence.
+disable-model-invocation: true
+description: Optionally strengthen tests in an explicitly approved behavior-preserving scope, with TDD, the real runner and independent review after edits. Standalone use needs no full Plan ceremony; product fixes and new dependencies require a human gate.
+argument-hint: "[deliverable ID or test scope]"
 ---
 
-# QA one approved plan
+# Optional test improvement
 
-Read the supplied approved plan/digest, current state, assigned worktree and pinned range,
-plus `${CLAUDE_PLUGIN_ROOT}/references/decision-policy.md`,
-`${CLAUDE_PLUGIN_ROOT}/references/workflow-checks.md`,
+Read `${CLAUDE_PLUGIN_ROOT}/references/command-contract.md`,
 `${CLAUDE_PLUGIN_ROOT}/references/qa-test-gap.md` and
-`${CLAUDE_PLUGIN_ROOT}/references/block-template.md`.
-No nested agents, interviews, product fixes, external writes, push/PR or state mutations.
+`${CLAUDE_PLUGIN_ROOT}/skills/factory/references/run.md`.
+You are the interactive root. QA is optional and standalone; do not require a full Plan
+interview or run it after every Build. Never invoke another public command automatically.
 
-## Preparation and remediation
+1. Agree a small contract: exact target/base, allowed test paths (editPaths), intended test
+   gaps, authority (documented behavior or explicitly agreed scope), behavior-preservation,
+   criteria and executable command argv/cwd/timeouts. Persist kind:test-improvement with
+   editPaths and explicitly approve the contract.
+   Existing approved context may be reused when exact; missing scope is not a mandate to
+   repeat the whole specification ceremony. Ambiguous behavior needs a human decision.
+2. Capture the invoking checkout, claim/reconcile and select begin command qa with a unique
+   assigned test-improver context preparerId. Call start with captured currentWorktree to
+   assign/revalidate the tree, then launch that separate Agent with this identifier. Supply
+   `${CLAUDE_PLUGIN_ROOT}/references/test-improver-role.md`, approved paths and authority. The worker invokes engineering:tdd and verification-before-completion.
+   Stay within test changes: product fixes, changed behavior and new dependencies require a
+   human gate and renewed scope approval, never a silent "necessary" fix.
+3. After edits, root pins the clean revision and executes approved commands through the
+   actual CLI baseline runner. Record criterion proofs honestly; tests that cannot fail for
+   the claimed reason are not evidence. Preserve meaningful red/green records where feasible.
+4. Obtain your own separate independent review of these QA edits at the new revision using
+   `${CLAUDE_PLUGIN_ROOT}/references/reviewer-role.md` and engineering:ponytail-review.
+   A previous Build review cannot cover newly changed tests. Require spec/authority,
+   correctness and tests coverage; no nested reviewers. CLI conclude validates the report.
+5. At most two in-scope remediation rounds, with real reruns and fresh independent review
+   after changes. Preserve the budget on resume. No full pipeline rerun by ritual; reverify
+   the affected contract and all required runner/acceptance evidence. Failure, missing review
+   or pending mandatory proof remains blocked/incomplete, not successful test improvement.
 
-1. Form your test plan from criteria and actual code/diff before the Builder narrative.
-   Validate assigned identity. Map every criterion to an actual asserting file:line,
-   separate non-scriptable evidence, or an explicit gap.
-2. Challenge edge cases, own-mock assertions and tests unable to fail. Assess risk by
-   effects/gaps, never labels or line count. Unknown/sensitive risk requires the independent
-   auditor; do not certify that purpose yourself.
-3. Close assigned verification gaps with `engineering:tdd`: meaningful red, restore green,
-   then relevant suites. A test that first passes needs proof it detects the defect through
-   a safe controlled mutation restored before checkpoint. Preserve prior finding IDs and
-   fixed/unfixed/not-applicable witnesses. Product defects return to root for Build.
-4. Collect real manual/UI evidence for non-scriptable criteria, including before/after,
-   responsive/accessibility proof where applicable. Keep reports/screenshots local, without
-   tracked report dumps. Do not claim automated commands exercised a browser or live service
-   they never touched. Missing access/evidence returns a blocker.
-5. Return preparation evidence, actual diff risk `{level,reasons,effects}` and a clean
-   authorized local checkpoint if tests changed. Root persists risk via CLI checkpoint
-   metadata before pin; low approval never waives sensitive effects and high downgrade needs replan.
-   Root calls `pin`, then CLI `baseline ID` executes the approved `execution.commands`.
-   Do not fabricate a baseline ledger, runner provenance or exit codes. Commands/policy
-   changes require reapproval; empty commands cannot pass implicitly. Manual-only criteria
-   require an explicitly approved alternative contract with separate evidence.
-
-Root launches only the risk-required independent auditor for QA, then CLI `conclude`
-composes its reports with persisted runner baseline. No finalize step, self-certified
-advance or lifecycle retry. Every test/evidence revision requires a new pin and affected
-checks. Follow the persisted target and originating-stage budget (maximum two across
-resume), not a private QA loop. Any human/scope gate returns immediately with evidence
-and a recommendation. Preserve branch, dirty work and local reports on exit.
+Release ownership in finally. No product implementation, push/PR or publication here.
+End with result, evidence, blockers, and ONE recommended next action with its reason.
+A recommendation is not authorization; never launch `/factory-publish` or `/factory-build`.

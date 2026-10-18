@@ -36,16 +36,11 @@ def normalize_risk(risk):
     return {"level": level, "reasons": reasons, "effects": effects}
 
 
-def required_checks(stage, risk):
-    risky = normalize_risk(risk)["level"] != "low"
-    return {
-        "build": ["build:standards", "build:spec"],
-        "qa": ["qa:baseline"] + (["qa:auditor"] if risky else []),
-        "review": ["review:standards", "review:spec"] + (["review:codeGrounder", "review:historian"] if risky else []),
-    }.get(stage, [])
+def required_checks(stage, risk=None):
+    return ['baseline:commands', 'review:independent'] if stage in ('build', 'qa') else []
 
 
-def validate_report(report):
+def _validate_legacy_report(report):
     if not isinstance(report, dict) or report.get("status") not in ("complete", "insufficient_data"):
         raise ValueError("Report status must be complete or insufficient_data")
     purpose = report.get("purpose")
@@ -69,26 +64,69 @@ def validate_report(report):
     return report
 
 
+def normalize_criteria(criteria):
+    if not isinstance(criteria, list) or not criteria:
+        raise ValueError('Nonempty acceptance criteria are mandatory')
+    ids = set()
+    for criterion in criteria:
+        if (not isinstance(criterion, dict) or set(criterion) != {'id', 'description'}
+                or any(not isinstance(criterion.get(k), str) or not criterion[k].strip() for k in ('id', 'description'))
+                or criterion['id'] in ids):
+            raise ValueError('Criteria require unique ids and nonempty descriptions')
+        ids.add(criterion['id'])
+    return copy.deepcopy(criteria)
+
+
+def normalize_authority(authority=None):
+    if authority is None:
+        authority = {'basis': 'plan', 'reference': 'Approved plan.md and acceptance criteria'}
+    if (not isinstance(authority, dict) or set(authority) != {'basis', 'reference'}
+            or authority.get('basis') not in ('plan', 'documented', 'agreed-scope')
+            or not isinstance(authority.get('reference'), str) or not authority['reference'].strip()):
+        raise ValueError('Authority needs plan/documented/agreed-scope basis and reference')
+    return copy.deepcopy(authority)
+
+
+def validate_report(report, legacy=False):
+    if legacy:
+        return _validate_legacy_report(report)
+    if not isinstance(report, dict) or report.get('purpose') not in ('baseline:commands', 'review:independent'):
+        raise ValueError('Unknown manual report purpose')
+    if report.get('stage') not in ('build', 'qa') or report.get('status') not in ('complete', 'insufficient_data'):
+        raise ValueError('Report requires Build/QA activity and complete/insufficient_data status')
+    validate_revision(report.get('revision'))
+    for key in ('planDigest', 'executionDigest'):
+        if not isinstance(report.get(key), str) or not re.fullmatch('[0-9a-f]{64}', report[key]):
+            raise ValueError('Report needs exact ' + key)
+    if 'confidence' in report and (type(report['confidence']) not in (int, float) or not 0 <= report['confidence'] <= 100):
+        raise ValueError('Invalid report confidence')
+    findings = report.get('findings')
+    if not isinstance(findings, list):
+        raise ValueError('Report findings must be a list')
+    for finding in findings:
+        if (not isinstance(finding, dict) or finding.get('category') not in ('Code', 'Verification', 'Human', 'Over-engineering')
+                or not isinstance(finding.get('detail'), str) or not finding['detail'].strip()
+                or type(finding.get('blocking')) is not bool):
+            raise ValueError('Invalid report finding')
+    if report['purpose'] == 'review:independent':
+        if not isinstance(report.get('reviewerId'), str) or not report['reviewerId'].strip():
+            raise ValueError('Independent reviewer context record required')
+        coverage = report.get('coverage')
+        if (not isinstance(coverage, dict) or set(coverage) != {'spec', 'correctness', 'tests'}
+                or any(not isinstance(v, str) or not v.strip() for v in coverage.values())):
+            raise ValueError('Review coverage requires spec, correctness and tests')
+        normalize_authority(report.get('authority'))
+        if 'authority' not in report:
+            raise ValueError('Explicit review authority required')
+    return report
+
+
 def report_passes(report, revision, plan_digest, purpose):
     validate_report(report)
-    if report["revision"] != revision or report["planDigest"] != plan_digest or report["purpose"] != purpose:
-        return False
-    if 'confidence' in report and report['confidence'] < 70:
-        return False
-    if report["status"] != "complete" or any(f["blocking"] and f["category"] != "Over-engineering" for f in report["findings"]):
-        return False
-    if purpose in ("review:codeGrounder", "review:historian"):
-        confidence = report.get("confidence")
-        if type(confidence) not in (int, float) or not 70 <= confidence <= 100:
-            return False
-    if purpose == "qa:baseline":
-        commands = report.get("commands")
-        if not isinstance(commands, list) or not commands:
-            return False
-        if any(not isinstance(c, dict) or not isinstance(c.get("command"), str) or not c["command"].strip()
-               or type(c.get("exitCode")) is not int or c["exitCode"] != 0 for c in commands):
-            return False
-    return True
+    return (report['revision'] == revision and report['planDigest'] == plan_digest
+            and report['purpose'] == purpose and report['status'] == 'complete'
+            and report.get('confidence', 100) >= 70
+            and not any(f['blocking'] and f['category'] != 'Over-engineering' for f in report['findings']))
 
 
 def relevant_source(source):
@@ -213,20 +251,19 @@ def execution_digest(execution):
 
 
 def decide(stage, reports):
-    """No caller supplied verdict: Human > Code > Verification, then evidence."""
+    """A recommendation never authorizes another public activity."""
     blocking = {f['category'] for r in reports for f in r['findings'] if f['blocking']}
     if 'Human' in blocking:
-        return dict(outcome='blocked', origin=stage, target=stage, reason='Human decision required')
-    if any(r['status'] != 'complete' or ('confidence' in r and
-           (type(r['confidence']) not in (int, float) or not 70 <= r['confidence'] <= 100)) or
-           (r['purpose'] in ('review:codeGrounder', 'review:historian') and 'confidence' not in r)
-           for r in reports):
-        return dict(outcome='blocked', origin=stage, target=stage, reason='Insufficient evidence or confidence')
-    if 'Code' in blocking:
-        return dict(outcome='remediate', origin=stage, target='build', reason='Code findings')
-    if 'Verification' in blocking:
-        return dict(outcome='remediate', origin=stage, target='build' if stage == 'build' else 'qa', reason='Verification findings')
-    return dict(outcome='pass', origin=stage, target={'build': 'qa', 'qa': 'review', 'review': 'publish'}[stage], reason='Required checks passed')
+        outcome, reason = 'blocked', 'Human decision required'
+    elif any(r['status'] != 'complete' or r.get('confidence', 100) < 70 for r in reports):
+        outcome, reason = 'blocked', 'Insufficient evidence or confidence'
+    elif 'Code' in blocking:
+        outcome, reason = ('blocked', 'QA product finding requires explicit Build authorization') if stage == 'qa' else ('remediate', 'Code findings')
+    elif 'Verification' in blocking:
+        outcome, reason = 'remediate', 'Verification findings'
+    else:
+        outcome, reason = 'pass', 'Required checks passed'
+    return dict(outcome=outcome, origin=stage, target=stage, reason=reason)
 
 
 def recognized_remote(state, remote_head):

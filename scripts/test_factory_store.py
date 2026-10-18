@@ -33,7 +33,7 @@ class StoreTests(unittest.TestCase):
         git(self.repo, 'commit', '-qm', 'shared config')
 
     def create(self, name='demo'):
-        return self.store.create({'id': name, 'plan': '# Outcome\nA verified result\n',
+        return self.store.create({'id': name, 'criteria': [{'id': 'result', 'description': 'Verified result'}], 'plan': '# Outcome\nA verified result\n',
                                   'kind': 'feature', 'complexity': 'small',
                                   'risk': {'level': 'low', 'reason': 'Documentation only', 'effects': ['documentation']}})
 
@@ -55,8 +55,8 @@ class StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(StoreError, 'digest'):
             self.store.approve('demo', state['generation'], {'planDigest': '0' * 64})
         state = self.store.approve('demo', state['generation'], {'planDigest': state['planDigest']})
-        self.assertEqual(state['stage'], 'build')
-        with self.assertRaisesRegex(StoreError, '[Rr]evision|checkpoint'):
+        self.assertEqual(state['stage'], 'planning')
+        with self.assertRaisesRegex(StoreError, 'obsolete|conclude'):
             self.store.advance('demo', state['generation'])
         path = self.repo / '.claude/factory/deliverables/demo/plan.md'
         path.write_text('Changed scope')
@@ -70,30 +70,31 @@ class StoreTests(unittest.TestCase):
     def approved_checkpoint(self):
         git(self.repo, 'checkout', '-qb', 'factory/demo')
         state = self.create()
-        state = self.store.replan('demo', state['generation'], {'plan': '# Verified result', 'execution': {
+        state = self.store.replan('demo', state['generation'], {'plan': '# Verified result', 'criteria': state['criteria'], 'execution': {
             'commands': [{'argv': [sys.executable, '-c', 'print("baseline")'], 'cwd': '.', 'timeout': 5}],
             'publication': {'trackerBacklink': False}}})
         state = self.store.approve('demo', state['generation'], {'planDigest': state['planDigest'], 'executionDigest': state['executionDigest']})
+        state = self.store.begin('demo', state['generation'], {'command': 'build', 'preparerId': 'builder'})
         return self.store.checkpoint('demo', state['generation'],
                                      {'worktree': str(self.repo), 'branch': 'factory/demo', 'revision': self.revision()})
 
-    def evidence(self, state, purpose, **extra):
-        return dict(stage=purpose.split(':')[0], purpose=purpose, status='complete', findings=[],
-                    revision=state['revision'], planDigest=state['planDigest'], **extra)
+    def evidence(self, state, purpose='review:independent', **extra):
+        return dict(stage=state['stage'], purpose=purpose, status='complete', findings=[],
+                    revision=state['revision'], planDigest=state['planDigest'], executionDigest=state['executionDigest'],
+                    reviewerId='independent-reviewer', authority=state['authority'],
+                    coverage={'spec': 'All criteria inspected against approved authority',
+                              'correctness': 'Connected implementation inspected', 'tests': 'Regression coverage inspected'}, **extra)
 
-    def test_exact_reports_gate_build_and_mandatory_qa_baseline(self):
+    def test_exact_reports_gate_build_without_mandatory_qa(self):
         state = self.approved_checkpoint()
-        for purpose in ('build:standards', 'build:spec'):
-            state = self.store.report('demo', state['generation'], self.evidence(state, purpose))
-        state = self.store.advance('demo', state['generation'])
-        self.assertEqual(state['stage'], 'qa')
-        with self.assertRaisesRegex(StoreError, 'qa:baseline'):
-            self.store.report('demo', state['generation'], self.evidence(state, 'qa:baseline'))
-        with self.assertRaisesRegex(StoreError, 'qa:baseline'):
+        with self.assertRaisesRegex(StoreError, 'persisted'):
+            self.store.report('demo', state['generation'], self.evidence(state, 'baseline:commands'))
+        with self.assertRaisesRegex(StoreError, 'obsolete'):
             self.store.advance('demo', state['generation'])
-        state = self.store.baseline('demo', state['generation'])
-        state = self.store.advance('demo', state['generation'])
-        self.assertEqual(state['stage'], 'review')
+        state = self.complete(state)
+        self.assertEqual((state['stage'], state['status']), ('build', 'ready'))
+        self.assertEqual(set(state['checks']), {'baseline:commands', 'review:independent'})
+
 
     def test_stop_is_durable_while_runner_locked_and_dirty_work_preserved(self):
         state = self.approved_checkpoint()
@@ -148,20 +149,23 @@ class StoreTests(unittest.TestCase):
             self.store.read('demo')
 
     def stage_reports(self, state):
-        from factory_core import required_checks
-        for purpose in required_checks(state['stage'], state['risk']):
-            extra = {'confidence': 80} if purpose in ('review:codeGrounder', 'review:historian') else {}
-            if purpose == 'qa:baseline':
-                state = self.store.baseline('demo', state['generation'])
-                continue
-            state = self.store.report('demo', state['generation'], self.evidence(state, purpose, **extra))
-        return state
+        state = self.store.baseline('demo', state['generation'])
+        state = self.store.acceptance('demo', state['generation'], {'evidence': [
+            {'id': c['id'], 'status': 'pass', 'reference': 'Test run and verified local result'} for c in state['criteria']]})
+        return self.store.report('demo', state['generation'], self.evidence(state))
+
+    def complete(self, state):
+        state = self.stage_reports(state)
+        return self.store.conclude('demo', state['generation'], dict(stage=state['stage'],
+            planDigest=state['planDigest'], revision=state['revision'], reports=[state['checks']['review:independent']]))
+
+    def publishing(self, state):
+        state = self.complete(state)
+        return self.store.begin('demo', state['generation'], {'command': 'publish'})
 
     def test_final_publication_needs_verified_head_and_confirmed_provider_result(self):
         state = self.approved_checkpoint()
-        for _ in range(3):
-            state = self.stage_reports(state)
-            state = self.store.advance('demo', state['generation'])
+        state = self.publishing(state)
         self.assertEqual(state['stage'], 'publish')
         with self.assertRaisesRegex(StoreError, 'provider'):
             self.store.advance('demo', state['generation'])
@@ -173,54 +177,47 @@ class StoreTests(unittest.TestCase):
         state = self.store.advance('demo', state['generation'])
         self.assertEqual((state['stage'], state['status']), ('done', 'done'))
 
-    def test_qa_fixes_invalidate_qa_and_review_but_retain_historical_build(self):
-        state = self.approved_checkpoint()
-        state = self.store.advance('demo', self.stage_reports(state)['generation'])
-        state = self.store.advance('demo', self.stage_reports(state)['generation'])
-        (self.repo / 'code').write_text('QA fix\n')
+    def test_new_revision_invalidates_runner_review_and_acceptance(self):
+        state = self.complete(self.approved_checkpoint())
+        state = self.store.begin('demo', state['generation'], {'command': 'build', 'preparerId': 'next-builder'})
+        (self.repo / 'code').write_text('new verified revision\n')
         git(self.repo, 'add', 'code')
-        git(self.repo, 'commit', '-qm', 'QA fix')
+        git(self.repo, 'commit', '-qm', 'new revision')
         revision = dict(state['revision'], headSha=git(self.repo, 'rev-parse', 'HEAD'))
         with self.assertRaisesRegex(StoreError, 'HEAD'):
-            self.store.report('demo', state['generation'], self.evidence(state, 'review:spec'))
+            self.store.report('demo', state['generation'], self.evidence(state))
         state = self.store.checkpoint('demo', state['generation'], {'revision': revision})
-        self.assertEqual(state['stage'], 'qa')
-        self.assertEqual(set(state['checks']), {'build:standards', 'build:spec'})
-        with self.assertRaisesRegex(StoreError, 'qa:baseline'):
-            self.store.advance('demo', state['generation'])
-        for _ in range(2):
-            state = self.store.advance('demo', self.stage_reports(state)['generation'])
+        self.assertEqual((state['stage'], state['status']), ('build', 'active'))
+        self.assertEqual(state['checks'], {})
+        self.assertIsNone(state['acceptance'])
+        state = self.publishing(state)
         self.assertEqual(self.store.validate_publish('demo')['stage'], 'publish')
 
-    def test_unknown_effect_requires_auditor_and_both_truth_reports(self):
+
+    def test_unknown_effect_uses_same_independent_review_not_parallel_truth_engine(self):
         state = self.approved_checkpoint()
         state = self.store.checkpoint('demo', state['generation'],
-                        {'risk': {'level': 'low', 'reasons': ['Only one line in authorization'], 'effects': ['authorization']}})
+            {'risk': {'level': 'low', 'reasons': ['Authorization changed'], 'effects': ['authorization']}})
         self.assertEqual(state['risk']['level'], 'unknown')
-        state = self.store.advance('demo', self.stage_reports(state)['generation'])
-        state = self.store.baseline('demo', state['generation'])
-        with self.assertRaisesRegex(StoreError, 'auditor'):
-            self.store.advance('demo', state['generation'])
-        state = self.store.advance('demo', self.stage_reports(state)['generation'])
-        state = self.stage_reports(state)
-        state = self.store.report('demo', state['generation'], self.evidence(state, 'review:historian', confidence=69))
-        with self.assertRaisesRegex(StoreError, 'historian'):
-            self.store.advance('demo', state['generation'])
+        state = self.complete(state)
+        self.assertEqual(set(state['checks']), {'baseline:commands', 'review:independent'})
+        self.assertEqual(state['status'], 'ready')
+
 
     def test_explicit_replan_recovers_changed_plan_without_resetting_budget(self):
         state = self.approved_checkpoint()
         state = self.store.retry('demo', state['generation'], {})
-        state = self.store.replan('demo', state['generation'], {'plan': '# Revised scope', 'source': None})
+        state = self.store.replan('demo', state['generation'], {'plan': '# Revised scope', 'criteria': state['criteria'], 'source': None})
         self.assertEqual(state['stage'], 'planning')
         self.assertIsNone(state['approvalDigest'])
         self.assertEqual(state['attempts']['build'], 1)
         state = self.store.approve('demo', state['generation'], {'planDigest': state['planDigest']})
-        self.assertEqual(state['stage'], 'build')
+        self.assertEqual((state['stage'], state['status']), ('planning', 'ready'))
 
     def test_source_status_and_factory_coordination_do_not_invalidate_approval(self):
         source = {'provider': 'github', 'id': '1', 'title': 'Real requirement', 'status': 'open',
                   'body': 'Deliver result\n<!-- factory:coordination -->old<!-- /factory:coordination -->'}
-        state = self.store.create({'id': 'external', 'plan': '# External', 'source': source})
+        state = self.store.create({'id': 'external', 'plan': '# External', 'criteria': [{'id': 'result', 'description': 'Verified result'}], 'source': source})
         state = self.store.approve('external', state['generation'], {'planDigest': state['planDigest']})
         fresh = dict(source, status='closed', body='Deliver result\n<!-- factory:coordination -->new<!-- /factory:coordination -->')
         state = self.store.resume('external', state['generation'], {'source': fresh})
@@ -246,7 +243,7 @@ class StoreTests(unittest.TestCase):
             self.assertTrue(FactoryStore(self.repo).read('demo')['stopRequested'])
 
     def test_dependencies_and_missing_fresh_source_fail_closed(self):
-        state = self.store.create({'id': 'child', 'plan': '# Child',
+        state = self.store.create({'id': 'child', 'plan': '# Child', 'criteria': [{'id': 'result', 'description': 'Verified result'}],
                                  'source': {'id': '42', 'title': 'Requirement'},
                                  'dependencies': [{'id': 'parent', 'integrated': False}]})
         with self.assertRaisesRegex(StoreError, 'integrated'):
@@ -269,20 +266,19 @@ class StoreTests(unittest.TestCase):
 
     def test_requirement_comment_changes_are_not_hidden_by_tracker_metadata(self):
         source = {'id': '5', 'title': 'Requirement', 'comments': [{'id': 1, 'body': 'Must support Linux', 'revision': 'old'}]}
-        state = self.store.create({'id': 'comments', 'plan': '# Plan', 'source': source})
+        state = self.store.create({'id': 'comments', 'plan': '# Plan', 'criteria': [{'id': 'result', 'description': 'Verified result'}], 'source': source})
         state = self.store.approve('comments', state['generation'], {'planDigest': state['planDigest']})
         fresh = dict(source, comments=[{'id': 1, 'body': 'Must support Windows', 'revision': 'new'}])
         state = self.store.resume('comments', state['generation'], {'source': fresh})
         self.assertEqual(state['status'], 'blocked')
 
-    def test_review_remediation_routes_to_builder_and_spends_review_budget(self):
+    def test_retry_cannot_launch_another_public_activity(self):
         state = self.approved_checkpoint()
-        for _ in range(2):
-            state = self.store.advance('demo', self.stage_reports(state)['generation'])
-        state = self.store.retry('demo', state['generation'], {'target': 'build', 'detail': 'Code finding'})
-        self.assertEqual(state['stage'], 'build')
-        self.assertEqual(state['attempts'], {'build': 0, 'qa': 0, 'review': 1})
-        self.assertEqual(state['checks'], {})
+        with self.assertRaisesRegex(StoreError, 'same|current|activity'):
+            self.store.retry('demo', state['generation'], {'target': 'qa'})
+        state = self.store.retry('demo', state['generation'], {'target': 'build'})
+        self.assertEqual(state['attempts'], {'build': 1, 'qa': 0, 'review': 0})
+
 
     def test_uncertain_operation_resume_keeps_valid_reports_for_reconciliation(self):
         state = self.approved_checkpoint()
@@ -290,7 +286,7 @@ class StoreTests(unittest.TestCase):
         state = self.store.operation('demo', state['generation'], {'id': 'child', 'kind': 'create-item', 'status': 'pending'})
         state = self.store.resume('demo', state['generation'])
         self.assertEqual(state['status'], 'blocked')
-        self.assertEqual(set(state['checks']), {'build:standards', 'build:spec'})
+        self.assertEqual(set(state['checks']), {'baseline:commands', 'review:independent'})
 
     def test_failed_mutation_does_not_replace_last_good_checkpoint(self):
         state = self.approved_checkpoint()

@@ -53,26 +53,68 @@ class LifecycleIntegration(unittest.TestCase):
             'cwd': '.', 'timeout': 10}], 'publication': {'trackerBacklink': False}}
         state = self.store.create({'id': 'demo', 'plan': '# Deliverable\n\n## Acceptance criteria\n- Documentation updated.\n',
                                    'source': {}, 'kind': 'docs', 'complexity': 'low', 'risk': self.risk,
-                                   'execution': self.execution})
+                                   'execution': self.execution,
+                                   'criteria': [{'id': 'docs', 'description': 'Documentation reflects expected behavior'}]})
         state = self.store.approve('demo', state['generation'], {'planDigest': state['planDigest'],
                                                                'executionDigest': state['executionDigest']})
+        state = self.store.begin('demo', state['generation'], {'command': 'build', 'preparerId': 'builder-1'})
         self.pin = {'headSha': self.head, 'baseSha': self.base, 'mergeBaseSha': self.base, 'remoteHeadSha': ''}
         self.store.checkpoint('demo', state['generation'], {'worktree': str(self.worktree),
                               'branch': 'factory-demo', 'revision': self.pin, 'risk': self.risk})
 
+    def independent_review(self, state, findings=None):
+        return {'purpose': 'review:independent', 'stage': state['stage'], 'status': 'complete',
+                'planDigest': state['planDigest'], 'executionDigest': state['executionDigest'],
+                'revision': state['revision'], 'reviewerId': 'reviewer-1', 'authority': state['authority'],
+                'coverage': {'spec': 'Approved criteria checked', 'correctness': 'Connected code checked',
+                             'tests': 'Actual runner results and test assertions checked'},
+                'findings': findings or []}
+
+    def complete_work(self):
+        state = self.store.read('demo')
+        if state['stage'] not in ('build', 'qa') or state['status'] != 'active':
+            state = self.store.begin('demo', state['generation'], {'command': 'build', 'preparerId': 'builder-1'})
+        state = self.store.baseline('demo', state['generation'])
+        state = self.store.acceptance('demo', state['generation'], {'evidence': [
+            {'id': criterion['id'], 'status': 'pass', 'reference': 'README.md and actual asserting baseline'}
+            for criterion in state['criteria']]})
+        state = self.store.conclude('demo', state['generation'], {'stage': state['stage'],
+            'planDigest': state['planDigest'], 'revision': state['revision'], 'reports': [self.independent_review(state)]})
+        self.assertEqual(state['status'], 'ready')
+        self.assertIn(state['stage'], ('build', 'qa'))
+        return state
+
     def pass_stages(self):
-        for stage in ('build', 'qa', 'review'):
-            state = self.store.read('demo')
-            self.assertEqual(state['stage'], stage)
-            if stage == 'qa':
-                state = self.store.baseline('demo', state['generation'])
-            reports = [{'purpose': purpose, 'stage': stage, 'status': 'complete',
-                        'planDigest': state['planDigest'], 'revision': self.pin, 'findings': []}
-                       for purpose in required_checks(stage, self.risk) if purpose != 'qa:baseline']
-            self.store.conclude('demo', self.store.read('demo')['generation'], {
-                'stage': stage, 'planDigest': state['planDigest'], 'revision': self.pin, 'reports': reports})
+        state = self.complete_work()
+        return self.store.begin('demo', state['generation'], {'command': 'publish'})
+
+    def test_build_completes_without_qa_and_cannot_implicitly_publish(self):
+        state = self.complete_work()
+        self.assertEqual(state['stage'], 'build')
+        self.assertEqual(state['status'], 'ready')
+        self.assertEqual([entry['command'] for entry in state['invocations']], ['build'])
+        with patch('factory_external.Provider') as provider:
+            with self.assertRaises(ValueError):
+                dispatch(self.store, 'publish', 'demo', state['generation'], {'title': 'Uninvoked', 'body': 'Not authorized now'})
+            provider.assert_not_called()
+        self.assertEqual(self.git(self.repo, 'ls-remote', 'origin', 'refs/heads/factory-demo'), '')
+        self.assertEqual(self.store.read('demo')['operations'], {})
+
+    def test_changed_acceptance_contract_requires_reapproval_even_at_same_head(self):
+        state = self.complete_work()
+        old_digest = state['planDigest']
+        state = self.store.replan('demo', state['generation'], {'plan': '# Different acceptance',
+            'criteria': [{'id': 'new', 'description': 'New behavior must be independently accepted'}], 'execution': self.execution})
+        with self.assertRaises(ValueError):
+            self.store.approve('demo', state['generation'], {'planDigest': old_digest, 'executionDigest': state['executionDigest']})
+        with self.assertRaises(ValueError):
+            self.store.begin('demo', state['generation'], {'command': 'publish'})
+        self.assertEqual(self.store.read('demo')['checks'], {})
 
     def test_real_git_lifecycle_publishes_once_and_runtime_is_ignored(self):
+        self.store.owner = 'manual-session'
+        state = self.store.read('demo')
+        self.store.claim('demo', state['generation'])
         self.pass_stages()
         live = {'id': 9, 'url': 'https://github.com/example/project/pull/9', 'head': self.head,
                 'base': 'main', 'state': 'open', 'draft': False, 'body': 'Public summary'}
@@ -85,6 +127,7 @@ class LifecycleIntegration(unittest.TestCase):
             result = dispatch(self.store, 'publish', 'demo', state['generation'],
                               {'title': 'Document behavior', 'body': 'Public summary'})
             self.assertEqual(result['stage'], 'done')
+            self.assertIsNone(result['owner'])
             provider.return_value.create_pull_request.assert_called_once()
         self.assertEqual(self.git(self.repo, 'ls-remote', 'origin', 'refs/heads/factory-demo').split()[0], self.head)
         self.assertEqual(self.git(self.worktree, 'status', '--porcelain'), '')
@@ -99,7 +142,8 @@ class LifecycleIntegration(unittest.TestCase):
         state = self.store.read('demo')
         with patch('factory_external.parse_remote', return_value=self.config['code_host']):
             recovered = dispatch(self.store, 'refresh', 'demo', state['generation'], {})
-            self.assertEqual(recovered['stage'], 'build')
+            self.assertEqual(recovered['stage'], 'publish')  # Recovery cannot invoke Build for the user.
+            recovered = self.store.begin('demo', recovered['generation'], {'command': 'build', 'preparerId': 'builder-2'})
             self.assertEqual(recovered['status'], 'active')
             self.assertEqual(recovered['checks'], {})
             self.assertEqual(readme.read_text(), preserved)
@@ -133,7 +177,8 @@ class LifecycleIntegration(unittest.TestCase):
         state = self.store.read('demo')
         with patch('factory_external.parse_remote', return_value=self.config['code_host']):
             recovered = dispatch(self.store, 'refresh', 'demo', state['generation'], {})
-            self.assertEqual(recovered['stage'], 'build')
+            self.assertEqual(recovered['stage'], 'publish')
+            recovered = self.store.begin('demo', recovered['generation'], {'command': 'build', 'preparerId': 'builder-2'})
             state = self.store.pin('demo', recovered['generation'], {})
         self.pin, self.head = state['revision'], state['revision']['headSha']
         self.assertNotEqual(self.head, first_head)
@@ -159,7 +204,8 @@ class LifecycleIntegration(unittest.TestCase):
         execution['publication']['githubIssueLink'] = True
         source = {'provider': 'github', 'id': 7, 'url': 'https://github.com/example/project/issues/7'}
         state = self.store.replan('demo', state['generation'], {'plan': '# Native issue link approved',
-                                                               'execution': execution, 'source': source})
+                                                               'execution': execution, 'source': source,
+                                                               'criteria': state['criteria']})
         with self.assertRaises(ValueError):
             self.store.approve('demo', state['generation'], {'planDigest': state['planDigest']})
         state = self.store.approve('demo', state['generation'], {'planDigest': state['planDigest'],
@@ -191,13 +237,15 @@ class LifecycleIntegration(unittest.TestCase):
 
     def test_overengineering_alone_does_not_block_build(self):
         state = self.store.read('demo')
-        for purpose in ('build:standards', 'build:spec'):
-            report = {'purpose': purpose, 'stage': 'build', 'status': 'complete',
-                      'planDigest': state['planDigest'], 'revision': self.pin,
-                      'findings': [{'category': 'Over-engineering', 'blocking': True, 'detail': 'Simplification suggestion'}]}
-            self.store.report('demo', self.store.read('demo')['generation'], report)
-        result = self.store.advance('demo', self.store.read('demo')['generation'])
-        self.assertEqual(result['stage'], 'qa')
+        state = self.store.baseline('demo', state['generation'])
+        state = self.store.acceptance('demo', state['generation'], {'evidence': [
+            {'id': 'docs', 'status': 'pass', 'reference': 'README.md and executed baseline'}]})
+        report = self.independent_review(state, [
+            {'category': 'Over-engineering', 'blocking': True, 'detail': 'Simplification suggestion'}])
+        result = self.store.conclude('demo', state['generation'], {'stage': 'build',
+            'planDigest': state['planDigest'], 'revision': state['revision'], 'reports': [report]})
+        self.assertEqual(result['stage'], 'build')
+        self.assertEqual(result['status'], 'ready')
 
     def test_stop_is_not_acknowledged_by_prepublication_refresh(self):
         self.store.stop('demo')

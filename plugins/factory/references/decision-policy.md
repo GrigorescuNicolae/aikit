@@ -1,56 +1,36 @@
 # Decisions, routing and gates
 
-Workers run unattended for ONE approved local plan. No AskUserQuestion, grilling,
-tracker writes, push/PR operations or nested agents. Return decisions to the interactive
-orchestrator; never wait for answers in a worker or silently pick a new product requirement.
+Root alone interviews the user and owns CLI state/provider operations. Workers run only the
+approved local assignment: no nested agents, public factory command invocation, interviews,
+tracker writes or publication. Return decisions and blockers immediately to root.
 
-## Local skill routing
+Builder/test-improver invokes engineering:ponytail, engineering:tdd and
+engineering:verification-before-completion. Diagnose an approved bug with unknown cause via
+engineering:diagnosing-bugs; engineering:codebase-design is for an agreed seam, without its
+optional agents. A separate reviewer invokes engineering:ponytail-review and covers explicit
+spec/authority, correctness and tests. Never invoke the nested engineering:code-review
+orchestrator for the same check. Worker guidance lives in role references, not extra skills.
 
-Use the approved plan's kind/technical approach, not issue labels:
+Use existing test tools; no framework/dependency merely for convenience. Prefer the lowest
+test level reproducing the behavior, with real assertions and meaningful red where feasible.
+Unperformed live/manual/browser checks are gaps, not green tests. Docs-only tasks need TDD
+only when executable behavior changes, but cannot fabricate mandatory runner evidence.
 
-| Kind | Skills |
-|---|---|
-| bug | `engineering:diagnosing-bugs` before a solution if cause is still unknown, then `engineering:tdd` |
-| feature/UX | `engineering:tdd`; `engineering:codebase-design` for an agreed new seam |
-| refactor/tech-debt | `engineering:codebase-design`, then `engineering:tdd` |
-| tests | `engineering:tdd`, no product implementation |
-| docs | no TDD unless executable behaviour changes |
+Approved criteria -> repository precedent -> smallest reversible in-scope choice. This
+ladder does not authorize new scope, contracts, dependencies, product decisions, destructive
+operations or live access. QA only authorizes test improvement within approved paths;
+product fixes require human approval. Review recommendations do not authorize any edit.
+Grilling/splitting belongs to root; humanizer only edits public prose and grants no rights.
 
-Always use `engineering:ponytail` and `engineering:verification-before-completion` for
-implementation. Use existing test tools; never add a test framework just for this task.
-Prefer the lowest test level reproducing the behaviour: unit, real-collaborator integration,
-then e2e. A live third party requirement is an explicit verification gap, not a green test.
-Tests must fail for the intended reason and survive behaviour-preserving refactoring.
+Conclude computes the decision from runner, criteria and independent review. Human gates
+stop immediately; missing evidence blocks for proof rather than automatic code retries.
+In-scope findings return to the selected activity's preparer for at most two remediation
+rounds across resume, followed by real runner and fresh independent review. Reviewers never
+fix their own findings. No auto-advance to QA, Review or Publish; next commands are user-only.
 
-The workflow launches Standards and Spec independently; never invoke the nested
-`engineering:code-review` orchestrator. Use design vocabulary without its optional agents.
-`implement` stays manual. `to-tickets` and `humanizer` are model-invocable helpers, not
-write authorization: splitting/interviews belong to the root; humanizer only edits public
-item/PR prose, not code or internal reports. Do not retry forbidden skills under aliases.
-
-## Decision ladder
-
-Approved criteria → repository precedent → smallest reversible in-scope implementation.
-Record a non-obvious choice and rationale in the local report. This ladder cannot authorize
-scope, public-contract or safety changes. Any unsettled seam or acceptance criterion,
-required destructive operation/deployment, unapproved auth/money/permissions/trust-boundary
-change, new prerequisite or insufficient evidence is a human gate at ANY stage.
-
-Persist reason, evidence, one recommendation, decision needed and preserved work using
-`${CLAUDE_PLUGIN_ROOT}/references/block-template.md`; return control immediately.
-CLI `conclude` computes Human > Code > Verification. Root follows persisted
-`conclude.decision.outcome` (`pass`, `blocked`, `remediate`), never a worker override.
-Code routes to Build. Verification originating in Build stays Build; all other Verification
-routes to QA. Insufficient data or truth confidence below 70 blocks for evidence without
-automatically spending a code retry. Over-engineering alone is nonblocking Should fix and
-cannot lower truth confidence. Each remediation debits its originating stage, maximum two
-across resume; exhaustion gates to the human. No second retry debit or finalize at pass.
-Reviewers never fix their own findings; root dispatches the appropriate Build/QA preparer.
-
-## Complexity and risk are separate
-
-Complexity/model choice is local to the plan; never add tracker control labels. Risk is
-about effects: security/auth, money, destructive data/schema changes, public contracts,
-concurrency and gaps in verification. A small diff can be high risk; line count never
-defines safety. Unknown risk requires the cautious audit/truth path, not a low-risk waiver.
-Document why checks are required or omitted. Scope drift always returns for approval.
+Risk follows effects (security/auth, money, destructive data/schema changes, public
+contracts, concurrency and verification gaps), not labels/line count. Unknown risk warrants
+careful evidence and a clear gate if needed, not speculative mandatory reviewer fanout.
+Over-engineering alone is nonblocking; record the concrete tradeoff rather than taste.
+Persist blockers using references/block-template.md. Release ownership on all exits and
+return result, evidence, blockers and ONE recommended next action/reason.

@@ -17,14 +17,16 @@ class Parser(argparse.ArgumentParser):
 
 
 def main(argv=None):
-    parser = Parser(description=__doc__, epilog='Payloads: create --json \'{"id":"demo","plan":"# Plan"}\'; '
-                    'approve ID --generation N --json \'{"planDigest":"SHA256"}\'; '
-                    'report ID --generation N --file report.json. init needs confirmed version-2 tracker/code_host/base config.')
+    parser = Parser(description=__doc__, epilog='Manual state v2: create --file contract.json needs id, plan, criteria and execution; '
+                    'approve ID --generation N --json \'{"planDigest":"SHA256","executionDigest":"SHA256"}\'; '
+                    'begin ID --generation N --json \'{"command":"build","preparerId":"builder-context"}\'. '
+                    'baseline runs approved commands; acceptance records criterion evidence; conclude requires one independent review. '
+                    'Publish needs a separate explicit begin. Legacy v1 is read-only until adopt; done remains terminal.')
     parser.add_argument('--repo', required=True)
     parser.add_argument('command', choices=['init', 'config', 'create', 'show', 'list', 'approve',
                                           'checkpoint', 'report', 'advance', 'retry', 'resume', 'stop',
                                           'claim', 'release', 'halt', 'operation', 'replan', 'validate-publish',
-                                          'requirement', 'types', 'external', 'publish', 'refresh', 'start', 'pin', 'conclude', 'baseline'])
+                                          'requirement', 'types', 'external', 'publish', 'refresh', 'start', 'pin', 'conclude', 'baseline', 'begin', 'acceptance', 'investigate', 'adopt', 'recover'])
     parser.add_argument('id', nargs='?')
     parser.add_argument('--generation', type=int)
     parser.add_argument('--owner')

@@ -31,8 +31,8 @@ for the overview.
 - **Automatic** — `grilling`, `diagnosing-bugs`, `prototype`, `tdd`, `codebase-design`, `code-review`,
   `ponytail`, `ponytail-review`, `verification-before-completion`, `to-tickets`, `humanizer`. They engage on their own
   when the work matches. You *can* still name one to force it. Automatic drafting/editing
-  never authorizes tracker writes or publication. Factory lanes are automatic only for
-  root-assigned Build/QA preparation or checks-workflow Review roles, not ad-hoc activation.
+  never authorizes tracker writes or publication. All six factory commands are typed only;
+  internal workers use role references and engineering leaf skills, not public factory skills.
 
 ---
 
@@ -75,8 +75,13 @@ for the overview.
 
 | Situation | Skill | Plugin |
 |---|---|---|
-| Select one GitHub/ADO item or idea, approve spec/approach and optional split, then Build → QA → Review to a final PR; resume/status/stop | `/factory` *(typed)* | factory |
-| The lanes the factory runs; not for direct use | `factory-build` · `factory-qa` · `factory-review` *(automatic)* | factory |
+| Inspect local factory results and recommend one command; status or explicit stop, never auto-start | `/factory` *(typed)* | factory |
+| Explore/grill a requirement; approve spec, approach, criteria, commands and policy | `/factory-plan` *(typed)* | factory |
+| Answer a precise research/diagnostic question; prototype only with consent, no implementation | `/factory-investigate` *(typed)* | factory |
+| Implement an approved plan with separate Builder, real runner and mandatory independent review | `/factory-build` *(typed)* | factory |
+| Read-only independent review of exact target/base and scope/spec authority; no fixes or publication | `/factory-review` *(typed)* | factory |
+| Optionally improve tests in a small approved scope, TDD plus runner and own independent review | `/factory-qa` *(typed)* | factory |
+| Explicitly publish current complete evidence through humanizer and guarded CLI, no merge | `/factory-publish` *(typed)* | factory |
 
 ## Explaining with a diagram
 

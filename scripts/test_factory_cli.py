@@ -21,12 +21,15 @@ class CLITests(unittest.TestCase):
         return json.loads(result.stdout)
 
     def test_cli_approval_and_owner_errors_are_machine_readable(self):
-        state = self.call('create', data={'id': 'cli', 'plan': '# Plan\nDo the thing'})
+        state = self.call('create', data={'id': 'cli', 'criteria': [{'id': 'result', 'description': 'Verified result'}], 'plan': '# Plan\nDo the thing'})
         failed = self.call('approve', 'cli', '--generation', str(state['generation']),
                            data={'planDigest': 'wrong'}, success=False)
         self.assertIn('error', failed)
         state = self.call('approve', 'cli', '--generation', str(state['generation']),
                           data={'planDigest': state['planDigest']})
+        self.assertEqual((state['stage'], state['status']), ('planning', 'ready'))
+        state = self.call('begin', 'cli', '--generation', str(state['generation']),
+                          data={'command': 'build', 'preparerId': 'builder'})
         self.assertEqual(state['stage'], 'build')
         state = self.call('claim', 'cli', '--owner', 'one', '--generation', str(state['generation']))
         self.assertEqual(state['owner'], 'one')

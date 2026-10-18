@@ -18,7 +18,8 @@ class WorktreeTests(unittest.TestCase):
 
     def approved(self, name='demo'):
         state = self.create(name)
-        return self.store.approve(name, state['generation'], {'planDigest': state['planDigest']})
+        state = self.store.approve(name, state['generation'], {'planDigest': state['planDigest']})
+        return self.store.begin(name, state['generation'], {'command': 'build', 'preparerId': 'builder-' + name})
 
     def feature(self, branch='feature', name='feature'):
         path = Path(self.tmp.name) / name

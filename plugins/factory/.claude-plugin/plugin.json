@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "factory",
   "displayName": "Factory",
-  "version": "0.3.2",
-  "description": "One GitHub/ADO item or idea: approve plan, verification commands and publication policy; root-driven CLI lifecycle with Build/QA preparation, independent stage checks and one final PR. Durable recovery/status/stop; no boards, tracker status changes or automatic merge.",
+  "version": "0.3.3",
+  "description": "Six explicit user-only commands: Plan, Investigate, Build with mandatory independent review, read-only Review, optional test-improvement QA and guarded Publish. Read-only factory selector with status/explicit stop; no automatic pipeline, boards, tracker status changes or merge.",
   "author": {
     "name": "Grigorescu Nicolae",
     "email": "grigorescu.ncl@gmail.com"

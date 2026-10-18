@@ -15,7 +15,7 @@ import tempfile
 
 from factory_core import (normalize_risk, validate_revision, validate_report, report_passes,
                           required_checks, source_compatible, validate_dependencies,
-                          normalize_execution, execution_digest, decide, recognized_remote)
+                          normalize_execution, execution_digest, decide, recognized_remote, normalize_criteria, normalize_authority)
 
 
 class StoreError(ValueError):
@@ -31,6 +31,13 @@ def _git(repo, *args):
 
 def _digest(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def _plan_digest(plan, state):
+    if state['version'] == 1:
+        return _digest(plan)
+    contract = {key: state[key] for key in ('criteria', 'authority', 'editPaths', 'kind')}
+    return _digest(json.dumps(dict(contract, plan=plan), sort_keys=True, separators=(',', ':')))
 
 
 def _load(path):
@@ -159,14 +166,18 @@ class FactoryStore:
                 raise StoreError('Nonempty plan is required')
             execution = normalize_execution(data.get('execution'))
             state = {'execution': execution, 'executionDigest': execution_digest(execution),
-                     'approvalExecutionDigest': None, 'history': [], 'baseline': None, 'version': 1, 'id': identifier, 'generation': 1, 'stage': 'planning',
+                     'approvalExecutionDigest': None, 'history': [], 'baseline': None, 'version': 2, 'id': identifier, 'generation': 1, 'stage': 'planning',
                      'status': 'active', 'stopRequested': False, 'planDigest': _digest(plan), 'approvalDigest': None,
                      'source': data.get('source'), 'kind': data.get('kind', 'feature'),
                      'complexity': data.get('complexity', 'unknown'), 'risk': normalize_risk(data.get('risk', {'level': 'unknown', 'reasons': ['Not assessed']})),
                      'owner': None, 'dependencies': data.get('dependencies', []),
                      'branch': None, 'worktree': None, 'revision': None, 'checks': {},
                      'attempts': {'build': 0, 'qa': 0, 'review': 0}, 'operations': {},
+                     'criteria': normalize_criteria(data.get('criteria')), 'acceptance': None,
+                     'authority': normalize_authority(data.get('authority')), 'editPaths': self._edit_paths(data.get('editPaths', [])),
+                     'invocations': [], 'completion': None, 'preparerId': None,
                      'blocker': None, 'nextStep': 'Approve the plan'}
+            state['planDigest'] = _plan_digest(plan, state)
             path.mkdir()
             _atomic(path / 'plan.md', plan)
             _json_write(path / 'state.json', state)
@@ -175,12 +186,18 @@ class FactoryStore:
     def read(self, identifier):
         path = self._path(identifier)
         state = _load(self._safe(path / 'state.json'))
-        if (state.get('version') != 1 or state.get('id') != identifier
+        if (state.get('version') not in (1, 2) or state.get('id') != identifier
                 or type(state.get('generation')) is not int or state['generation'] < 1
-                or state.get('stage') not in ('planning', 'build', 'qa', 'review', 'publish', 'done')
-                or state.get('status') not in ('active', 'paused', 'blocked', 'failed', 'done')):
+                or state.get('stage') not in ('planning', 'build', 'qa', 'review', 'investigate', 'publish', 'done')
+                or state.get('status') not in ('active', 'paused', 'blocked', 'failed', 'ready', 'done')):
             raise StoreError('Invalid or unsupported state schema')
         try:
+            if state['version'] == 2:
+                if state['stage'] == 'review':
+                    raise ValueError('Standalone Review is read-only, not a stored activity')
+                normalize_criteria(state.get('criteria'))
+                normalize_authority(state.get('authority'))
+                self._edit_paths(state.get('editPaths'))
             if not isinstance(state.get('checks'), dict) or not isinstance(state.get('operations'), dict):
                 raise ValueError('checks and operations must be objects')
             if (not isinstance(state.get('attempts'), dict) or set(state['attempts']) != {'build', 'qa', 'review'}
@@ -198,7 +215,7 @@ class FactoryStore:
             if state.get('revision') is not None:
                 validate_revision(state['revision'])
             for purpose, report in state['checks'].items():
-                validate_report(report)
+                validate_report(report, legacy=state['version'] == 1)
                 if report['purpose'] != purpose:
                     raise ValueError('Check purpose/key mismatch')
             for operation in state['operations'].values():
@@ -218,13 +235,22 @@ class FactoryStore:
             return []
         return [self.read(p.name) for p in sorted(self.deliverables.iterdir()) if p.is_dir()]
 
-    def _change(self, identifier, generation, change, verify_plan=True):
+    def _change(self, identifier, generation, change, verify_plan=True, adoption=False, recovery=None):
         path = self._path(identifier)
         with self._guard(path / 'state.lock'):
             state = self.read(identifier)
             if type(generation) is not int or generation != state['generation']:
                 raise StoreError('Stale generation; read current state before retry')
-            if state.get('owner') and self.owner != state['owner']:
+            if state['version'] == 1 and not adoption:
+                raise StoreError('Legacy state is read-only; explicitly adopt incomplete state')
+            if state['stage'] == 'done':
+                raise StoreError('Completed deliverable is terminal')
+            if recovery is not None:
+                if recovery.get('confirmedAbandoned') is not True or recovery.get('expectedOwner') != state.get('owner'):
+                    raise StoreError('Recovery requires exact expectedOwner and confirmedAbandoned')
+                if not self.owner or self.owner == state.get('owner'):
+                    raise StoreError('Recovery requires a different identifiable new owner')
+            if recovery is None and state.get('owner') and self.owner != state['owner']:
                 raise StoreError('Deliverable claimed by another owner; explicit recovery required')
             if verify_plan:
                 self._approved_plan(identifier, state, required=state['stage'] != 'planning')
@@ -238,7 +264,7 @@ class FactoryStore:
             return state
 
     def checkpoint(self, identifier, generation, data):
-        allowed = {'complexity', 'risk', 'kind', 'branch', 'worktree', 'revision', 'restartBuild'}
+        allowed = {'complexity', 'risk', 'branch', 'worktree', 'revision', 'restartBuild'}
         if set(data) - allowed:
             raise StoreError('Checkpoint cannot change protected state fields')
         def change(state):
@@ -266,16 +292,14 @@ class FactoryStore:
                     if self._assigned_elsewhere(identifier, candidate['branch'], candidate['worktree']):
                         raise StoreError('Branch or worktree already assigned to another deliverable')
                     state['worktreeMode'] = 'reused'
+                    if state['stage'] == 'qa' and not state.get('qaStartSha'):
+                        state['qaStartSha'] = _git(candidate['worktree'], 'rev-parse', 'HEAD')
             if ('revision' in values and values['revision'] != state['revision']) or restart_build:
-                if state['stage'] in ('planning', 'build') or restart_build:
-                    state['checks'] = {}
-                    state['stage'] = 'build'
-                else:
-                    # Build is historical; final QA and independent Review cover
-                    # the resulting range after QA fixes. Product changes can
-                    # explicitly restart Build, never silently reuse its evidence.
-                    state['checks'] = {k: v for k, v in state['checks'].items() if k.startswith('build:')}
-                    state['stage'] = 'qa'
+                if restart_build and state['stage'] != 'build':
+                    raise StoreError('Invoke Build explicitly before product changes')
+                if state['stage'] not in ('build', 'qa'):
+                    raise StoreError('Invoke Build or QA explicitly before pinning changes')
+                self._invalidate(state)
             if 'revision' in values:
                 initial = state.get('initialRemoteHeadSha', values['revision']['remoteHeadSha'])
                 if values['revision']['remoteHeadSha'] != initial:
@@ -291,7 +315,7 @@ class FactoryStore:
 
     def _approved_plan(self, identifier, state, required=True):
         try:
-            digest = _digest(self._safe(self._path(identifier) / 'plan.md').read_text(encoding='utf-8'))
+            digest = _plan_digest(self._safe(self._path(identifier) / 'plan.md').read_text(encoding='utf-8'), state)
         except OSError as exc:
             raise StoreError(f'Cannot read plan: {exc}') from exc
         if digest != state.get('planDigest'):
@@ -314,7 +338,9 @@ class FactoryStore:
             if data.get('executionDigest') != command_digest and (execution != normalize_execution() or 'execution' not in state):
                 raise StoreError('Approval executionDigest must match exact execution contract')
             validate_dependencies(state.get('dependencies', []))
-            state.update(execution=execution, executionDigest=command_digest, approvalExecutionDigest=command_digest, approvalDigest=digest, stage='build', nextStep='Build approved plan')
+            if any(o['status'] in ('pending', 'uncertain') for o in state['operations'].values()):
+                raise StoreError('Reconcile uncertain operations before approving the plan')
+            state.update(execution=execution, executionDigest=command_digest, approvalExecutionDigest=command_digest, approvalDigest=digest, stage='planning', status='ready', nextStep='Invoke Build explicitly; approval is not execution authorization')
         return self._change(identifier, generation, change)
 
     def _verify_identity(self, state):
@@ -362,43 +388,30 @@ class FactoryStore:
             self._verify_git(state)
             if report['revision'] != state['revision'] or report['planDigest'] != state['planDigest']:
                 raise StoreError('Stale report revision or plan digest')
-            if report['purpose'] == 'qa:baseline':
+            if report['purpose'] == 'baseline:commands':
                 self._verify_baseline(state, report)
+            else:
+                self._verify_review(state, report)
             text = json.dumps(report, sort_keys=True, ensure_ascii=False)
             name = report['purpose'].replace(':', '-') + '-' + _digest(text) + '.json'
             _json_write(self._safe(self._path(identifier) / 'reports' / name), report)
             state['checks'][report['purpose']] = copy.deepcopy(report)
+            state['completion'] = None
         return self._change(identifier, generation, change)
 
     def advance(self, identifier, generation):
+        """Only the publisher may finish its exact confirmed operation."""
         def change(state):
-            if (self._path(identifier) / 'stop.json').exists():
-                state.update(status='paused', nextStep='Resume explicitly after stop')
-                return
-            if state['status'] != 'active':
-                raise StoreError('Cannot advance an inactive deliverable')
-            self._verify_git(state)
-            stage = state['stage']
-            if stage not in ('build', 'qa', 'review', 'publish'):
-                raise StoreError('Stage cannot advance')
-            needed = required_checks(stage, state['risk'])
-            if stage in ('qa', 'review', 'publish'):
-                self._verify_baseline(state)
-            if stage == 'publish':
-                self.validate_publish(identifier)
-            for purpose in needed:
-                report = state['checks'].get(purpose)
-                if not report or not report_passes(report, state['revision'], state['planDigest'], purpose):
-                    raise StoreError(f'Missing, blocked, insufficient or stale required check: {purpose}')
-            if stage == 'publish':
-                results = [o for o in state['operations'].values() if o.get('kind') == 'publish' and o.get('status') == 'complete'
-                           and o.get('revision') == state['revision'] and o.get('planDigest') == state['planDigest']]
-                if not results:
-                    raise StoreError('Confirmed provider publish result required before done')
-                state.update(stage='done', status='done', nextStep='Human review and merge; factory never merges')
-            else:
-                state['stage'] = {'build': 'qa', 'qa': 'review', 'review': 'publish'}[stage]
-                state['nextStep'] = 'Run ' + state['stage']
+            if state['stage'] != 'publish':
+                raise StoreError('advance is obsolete; conclude selected activity without auto-advance')
+            self.validate_publish(identifier)
+            results = [o for o in state['operations'].values() if o.get('kind') == 'publish'
+                       and o.get('status') == 'complete' and o.get('revision') == state['revision']
+                       and o.get('planDigest') == state['planDigest']
+                       and o.get('request', {}).get('executionDigest') == state['executionDigest']]
+            if not results:
+                raise StoreError('Confirmed provider publish result required before done')
+            state.update(stage='done', status='done', owner=None, nextStep='Human review and merge; factory never merges')
         return self._change(identifier, generation, change)
 
     def claim(self, identifier, generation):
@@ -422,6 +435,8 @@ class FactoryStore:
         # Serialize acknowledgement with resume, never with the runner's long lock.
         with self._guard(path / 'state.lock'):
             state = self.read(identifier)
+            if state['version'] == 1 or state['stage'] == 'done':
+                raise StoreError('Legacy or completed state is read-only')
             _json_write(self._safe(path / 'stop.json'), {'requested': True})
             return dict(state, stopRequested=True)
 
@@ -432,8 +447,7 @@ class FactoryStore:
             if data.get('status') not in ('blocked', 'failed', 'paused') or not data.get('detail'):
                 raise StoreError('Halt requires status and detail')
             if data.get('invalidate') is True:
-                state['checks'] = {}
-                state['baseline'] = None
+                self._invalidate(state)
             state.update(status=data['status'], blocker={
                 'detail': data['detail'], 'recommendation': data.get('recommendation', 'Return to the interactive orchestrator')},
                 nextStep=data.get('recommendation', 'Resolve blocker before resuming'))
@@ -447,10 +461,11 @@ class FactoryStore:
             if state['attempts'][stage] >= 2:
                 raise StoreError('Remediation budget exhausted (maximum 2); human decision required')
             target = (data or {}).get('target', stage)
-            stages = ('build', 'qa', 'review')
-            if target not in stages or stages.index(target) > stages.index(stage):
-                raise StoreError('Remediation target must be current or earlier stage')
+            stages = ('build', 'qa')
+            if target != stage or target not in stages:
+                raise StoreError('Remediation stays in the same selected activity; invoke another command explicitly')
             state['attempts'][stage] += 1
+            self._invalidate(state)
             if target != stage:
                 retain = {prefix + ':' for prefix in stages[:stages.index(target)]}
                 state['checks'] = {k: v for k, v in state['checks'].items() if any(k.startswith(p) for p in retain)}
@@ -464,7 +479,7 @@ class FactoryStore:
                 return
             invalidate = True
             try:
-                self._approved_plan(identifier, state, required=state['stage'] != 'planning')
+                self._approved_plan(identifier, state, required=state['stage'] not in ('planning', 'investigate'))
                 invalidate = False
                 if state.get('source') is not None and 'source' not in data:
                     raise StoreError('Fresh external requirement snapshot required before resume')
@@ -481,7 +496,8 @@ class FactoryStore:
                     worktree = state['worktree']
                     if (_git(worktree, 'rev-parse', 'HEAD') != state['revision']['headSha'] or
                             _git(worktree, 'status', '--porcelain', '--untracked-files=all')):
-                        state.update(stage='build', checks={}, baseline=None, revision=None,
+                        self._invalidate(state)
+                        state.update(revision=None,
                                      nextStep='Continue preserved work in Build, then pin a clean checkpoint')
                     else:
                         self._verify_git(state)
@@ -489,11 +505,12 @@ class FactoryStore:
                 if any(o['status'] in ('pending', 'uncertain') for o in state['operations'].values()):
                     raise StoreError('External operation outcome uncertain; reconcile before resume')
                 validate_dependencies(state.get('dependencies', []))
+                if state.get('completion'):
+                    self._verify_completion(state)
             except (StoreError, ValueError) as exc:
                 state.update(status='blocked', blocker={'detail': str(exc), 'recommendation': 'Reconcile drift with the interactive orchestrator; preserve existing work'}, nextStep='Resolve blocker')
                 if invalidate:
-                    state['checks'] = {}
-                    state['baseline'] = None
+                    self._invalidate(state)
                 return
             # Stop acknowledgement and state change share the state mutex. A new
             # request can still arrive afterwards and will be observed at advance.
@@ -501,7 +518,9 @@ class FactoryStore:
             if request.exists():
                 request.unlink()
             if state['stage'] != 'done':
-                state.update(status='active', blocker=None, nextStep='Continue ' + state['stage'])
+                ready = state['stage'] in ('build', 'qa') and state.get('completion') is not None
+                state.update(status='ready' if ready else 'active', blocker=None,
+                             nextStep='Invoke Publish explicitly; completion evidence is current' if ready else 'Continue ' + state['stage'])
         return self._change(identifier, generation, change, verify_plan=False)
 
     def operation(self, identifier, generation, data):
@@ -565,10 +584,7 @@ class FactoryStore:
         self._approved_plan(identifier, state)
         self._verify_git(state)
         self._verify_baseline(state)
-        for stage in ('qa', 'review'):
-            for purpose in required_checks(stage, state['risk']):
-                if not report_passes(state['checks'].get(purpose, {}), state['revision'], state['planDigest'], purpose):
-                    raise StoreError('Missing publish gate: ' + purpose)
+        self._verify_completion(state)
         return state
 
     def replan(self, identifier, generation, data):
@@ -582,10 +598,15 @@ class FactoryStore:
                 raise StoreError('Reconcile uncertain operations before changing plan')
             execution = normalize_execution(data.get('execution'))
             risk = normalize_risk(data.get('risk', state['risk']))
+            criteria = normalize_criteria(data.get('criteria'))
+            authority = normalize_authority(data.get('authority'))
+            edit_paths = self._edit_paths(data.get('editPaths', []))
             _atomic(self._safe(self._path(identifier) / 'plan.md'), plan)
-            state.update(stage='planning', status='active', planDigest=_digest(plan), approvalDigest=None,
+            self._invalidate(state)
+            state.update(qaStartSha=None, criteria=criteria, authority=authority, editPaths=edit_paths, kind=data.get('kind', state['kind']), preparerId=None, stage='planning', status='active', planDigest=_digest(plan), approvalDigest=None,
                          execution=execution, executionDigest=execution_digest(execution), approvalExecutionDigest=None, baseline=None,
                          risk=risk, checks={}, blocker=None, nextStep='Approve the revised plan')
+            state['planDigest'] = _plan_digest(plan, state)
             if 'source' in data:
                 state['source'] = copy.deepcopy(data['source'])
             if 'dependencies' in data:
@@ -601,6 +622,8 @@ class FactoryStore:
         if state['status'] != 'active' or state['stopRequested']:
             raise StoreError('Active unstopped deliverable required')
         self._approved_plan(identifier, state)
+        if state['version'] != 2 or state['stage'] not in ('build', 'qa', 'publish'):
+            raise StoreError('Explicit Build, QA or Publish invocation required')
         return state
 
     def _assigned_elsewhere(self, identifier, branch, worktree):
@@ -646,8 +669,8 @@ class FactoryStore:
                     raise StoreError('Start cannot rebind existing identity')
                 self._verify_identity(state)
                 return state
-            if state['stage'] != 'build':
-                raise StoreError('Start requires Build')
+            if state['stage'] not in ('build', 'qa'):
+                raise StoreError('Start requires explicit Build or QA')
             reuse = None
             if 'branch' not in data and 'worktree' not in data:
                 reuse = self._reusable_worktree(identifier, data.get('currentWorktree', self.repo))
@@ -672,6 +695,8 @@ class FactoryStore:
                     if _git(self.root, 'rev-parse', self.config()['base'] + '^{commit}') != base:
                         raise StoreError('Base changed during start')
                     _git(self.root, 'worktree', 'add', '-b', branch, worktree, base)
+                if current['stage'] == 'qa' and not current.get('qaStartSha'):
+                    current['qaStartSha'] = _git(worktree, 'rev-parse', 'HEAD')
                 current.update(branch=branch, worktree=worktree, worktreeMode='reused' if reuse else 'created',
                                nextStep='Prepare Build in ' + ('reused' if reuse else 'new') + ' worktree, then pin')
             return self._change(identifier, generation, change)
@@ -698,12 +723,12 @@ class FactoryStore:
             _verify_origin(self, current)  # Local URL validation only, never network.
             self._verify_git(dict(current, revision=revision))
             changed = current['revision'] != revision
+            if current['stage'] not in ('build', 'qa'):
+                raise StoreError('Pin requires explicit Build or QA')
+            if data.get('restartBuild') and current['stage'] != 'build':
+                raise StoreError('Invoke Build explicitly before product changes')
             if changed or data.get('restartBuild'):
-                if current['stage'] == 'build' or data.get('restartBuild'):
-                    current.update(stage='build', checks={})
-                else:
-                    current.update(stage='qa', checks={k: v for k, v in current['checks'].items() if k.startswith('build:')})
-                current['baseline'] = None
+                self._invalidate(current)
             current.update(revision=revision, initialRemoteHeadSha=initial)
         return self._change(identifier, generation, change)
 
@@ -714,9 +739,9 @@ class FactoryStore:
                 or baseline.get('executionDigest') != state.get('executionDigest')
                 or state.get('approvalExecutionDigest') != state.get('executionDigest')
                 or any(c.get('exitCode') != 0 or c.get('outcome') != 'complete' for c in baseline['commands'])):
-            raise StoreError('qa:baseline requires successful persisted approved runner evidence')
+            raise StoreError('baseline:commands requires successful persisted approved runner evidence')
         if report is not None and report != baseline.get('report'):
-            raise StoreError('qa:baseline must be the exact persisted runner report')
+            raise StoreError('baseline:commands must be the exact persisted runner report')
 
     def baseline(self, identifier, generation, data=None):
         if data:
@@ -727,50 +752,203 @@ class FactoryStore:
     def conclude(self, identifier, generation, data):
         def change(state):
             if state['stopRequested'] or state['status'] != 'active':
-                raise StoreError('Active unstopped stage required')
+                raise StoreError('Active unstopped activity required')
             stage = state['stage']
-            if stage not in ('build', 'qa', 'review') or data.get('stage') != stage:
+            if stage not in ('build', 'qa') or data.get('stage') != stage:
                 raise StoreError('Conclude stage mismatch')
             self._verify_git(state)
             if data.get('planDigest') != state['planDigest'] or data.get('revision') != state['revision']:
                 raise StoreError('Stale conclude identity')
-            if stage == 'review':
-                self._verify_baseline(state)
             reports = data.get('reports')
-            if not isinstance(reports, list):
-                raise StoreError('Complete report bundle required')
-            reports = copy.deepcopy(reports)
-            if stage == 'qa' and not any(isinstance(r, dict) and r.get('purpose') == 'qa:baseline' for r in reports):
-                self._verify_baseline(state)
-                reports.append(copy.deepcopy(state['baseline']['report']))
-            for report in reports:
-                validate_report(report)
-            needed = required_checks(stage, state['risk'])
-            if len(reports) != len(needed) or {r.get('purpose') for r in reports if isinstance(r, dict)} != set(needed):
-                raise StoreError('Exactly the required independent reports are required')
-            for report in reports:
-                validate_report(report)
-                if report['stage'] != stage or report['revision'] != state['revision'] or report['planDigest'] != state['planDigest']:
-                    raise StoreError('Stale report identity')
-                if report['purpose'] == 'qa:baseline':
-                    self._verify_baseline(state, report)
+            if not isinstance(reports, list) or len(reports) != 1:
+                raise StoreError('Exactly one independent review report is required')
+            report = reports[0]
+            self._verify_review(state, report)
             decision = decide(stage, reports)
-            if decision['outcome'] == 'pass' and any(not report_passes(r, state['revision'], state['planDigest'], r['purpose']) for r in reports):
-                decision.update(outcome='blocked', target=stage, reason='Insufficient evidence')
+            if decision['outcome'] == 'pass':
+                try:
+                    self._verify_baseline(state)
+                    self._verify_acceptance(state)
+                    self._verify_qa_scope(state)
+                except StoreError as exc:
+                    decision.update(outcome='blocked', reason=str(exc))
             if decision['outcome'] == 'remediate' and state['attempts'][stage] >= 2:
-                decision.update(outcome='blocked', target=stage, reason='Remediation budget exhausted; human decision required')
-            state['checks'].update({r['purpose']: copy.deepcopy(r) for r in reports})
+                decision.update(outcome='blocked', reason='Remediation budget exhausted; human decision required')
+            state['checks']['review:independent'] = copy.deepcopy(report)
             state.setdefault('history', []).append(dict(stage=stage, revision=copy.deepcopy(state['revision']),
                 planDigest=state['planDigest'], reports=copy.deepcopy(reports), decision=copy.deepcopy(decision)))
             state['decision'] = decision
+            state['completion'] = None
             if decision['outcome'] == 'blocked':
-                state.update(status='blocked', blocker={'detail': decision['reason'], 'recommendation': 'Clarify evidence or obtain a human decision'}, nextStep='Resolve blocker')
+                state.update(status='blocked', blocker={'detail': decision['reason'], 'recommendation': 'Resolve missing evidence or decision'}, nextStep='Resolve blocker')
             elif decision['outcome'] == 'remediate':
                 state['attempts'][stage] += 1
-                target = decision['target']
-                retain = ('build:',) if target == 'qa' else ()
-                state['checks'] = {k: v for k, v in state['checks'].items() if k.startswith(retain)}
-                state.update(stage=target, baseline=None, nextStep='Remediate then pin and recheck')
+                self._invalidate(state)
+                state.update(nextStep='Remediate within approved scope, then pin and independently recheck')
             else:
-                state.update(stage=decision['target'], blocker=None, nextStep='Run ' + decision['target'])
+                state['completion'] = dict(activity=stage, revision=copy.deepcopy(state['revision']),
+                    planDigest=state['planDigest'], executionDigest=state['executionDigest'])
+                state.update(status='ready', blocker=None, nextStep='Invoke Publish explicitly; all acceptance evidence is current')
+            state['result'] = dict(result=decision['outcome'], evidence=['baseline:commands', 'review:independent', 'acceptance'],
+                                   blockers=[] if decision['outcome'] == 'pass' else [decision['reason']], next=state['nextStep'])
         return self._change(identifier, generation, change)
+
+    @staticmethod
+    def _edit_paths(paths):
+        from pathlib import PurePosixPath
+        if (not isinstance(paths, list) or any(not isinstance(p, str) or not p or '\0' in p
+                or PurePosixPath(p).is_absolute() or '..' in PurePosixPath(p).parts or p == '.' for p in paths)):
+            raise StoreError('editPaths must be explicit relative files or directories')
+        return copy.deepcopy(paths)
+
+    @staticmethod
+    def _invalidate(state):
+        state.update(checks={}, baseline=None, acceptance=None, completion=None)
+        if state['status'] == 'ready':
+            state['status'] = 'active'
+
+    def begin(self, identifier, generation, data):
+        def change(state):
+            command = data.get('command')
+            if command not in ('build', 'qa', 'publish', 'investigate'):
+                raise StoreError('Explicit command build, qa, publish or investigate required')
+            if state['stopRequested'] or state['status'] not in ('ready', 'active'):
+                raise StoreError('Resolve stop or blocker before invoking an activity')
+            if any(o['status'] in ('pending', 'uncertain') for o in state['operations'].values()):
+                raise StoreError('Reconcile uncertain operations before beginning another activity')
+            if command != 'investigate':
+                self._approved_plan(identifier, state)
+            if data.get('authority') is not None and normalize_authority(data['authority']) != state['authority']:
+                raise StoreError('Authority changed; explicit replan and approval required')
+            if command == 'publish':
+                if state['status'] != 'ready' and not (state['stage'] == 'publish' and state['status'] == 'active'):
+                    raise StoreError('Ready completion required before explicit Publish')
+                self._verify_git(state)
+                self._verify_completion(state)
+            if command in ('build', 'qa'):
+                if not isinstance(data.get('preparerId'), str) or not data['preparerId'].strip():
+                    raise StoreError('Build/QA requires preparerId context record')
+                if command == 'qa' and (not state['editPaths'] or state.get('kind') != 'test-improvement'):
+                    raise StoreError('QA requires approved test-improvement authority and explicit test editPaths')
+                self._invalidate(state)
+                state['preparerId'] = data['preparerId']
+                if command == 'qa' and not state.get('qaStartSha'):
+                    state['qaStartSha'] = _git(state['worktree'], 'rev-parse', 'HEAD') if state.get('worktree') else None
+            state.setdefault('invocations', []).append(dict(command=command, scope=data.get('scope'),
+                authority=copy.deepcopy(state['authority']), planDigest=state['planDigest'],
+                executionDigest=state['executionDigest'], owner=self.owner, generation=generation))
+            state.update(stage=command, status='active', blocker=None, nextStep='Perform only the explicitly invoked ' + command)
+        return self._change(identifier, generation, change, verify_plan=False)
+
+    def acceptance(self, identifier, generation, data):
+        def change(state):
+            if state['stage'] not in ('build', 'qa') or state['status'] != 'active' or state['stopRequested']:
+                raise StoreError('Active Build/QA required for acceptance evidence')
+            self._verify_git(state)
+            evidence = data.get('evidence')
+            if (not isinstance(evidence, list) or len(evidence) != len(state['criteria'])
+                    or any(not isinstance(e, dict) for e in evidence)
+                    or {e.get('id') for e in evidence} != {c['id'] for c in state['criteria']}):
+                raise StoreError('Evidence must cover exactly all approved acceptance criteria')
+            for entry in evidence:
+                if (entry.get('status') not in ('pending', 'pass') or
+                        entry['status'] == 'pass' and (not isinstance(entry.get('reference'), str) or not entry['reference'].strip())):
+                    raise StoreError('Acceptance pass requires an evidence reference; otherwise pending')
+            state['completion'] = None
+            state['acceptance'] = dict(evidence=copy.deepcopy(evidence), revision=copy.deepcopy(state['revision']),
+                                      planDigest=state['planDigest'], executionDigest=state['executionDigest'])
+        return self._change(identifier, generation, change)
+
+    def _verify_acceptance(self, state):
+        acceptance = state.get('acceptance') or {}
+        if any(acceptance.get(k) != state[k] for k in ('revision', 'planDigest', 'executionDigest')):
+            raise StoreError('Missing or stale acceptance evidence')
+        evidence = acceptance.get('evidence', [])
+        if (len(evidence) != len(state['criteria']) or {e.get('id') for e in evidence} != {c['id'] for c in state['criteria']}
+                or any(e.get('status') != 'pass' or not e.get('reference') for e in evidence)):
+            raise StoreError('Pending mandatory acceptance criteria; cannot certify publication')
+
+    def _verify_review(self, state, report):
+        validate_report(report)
+        activity = (state.get('completion') or {}).get('activity', state['stage'])
+        if (report['purpose'] != 'review:independent' or report['stage'] != activity
+                or any(report[k] != state[k] for k in ('revision', 'planDigest', 'executionDigest'))):
+            raise StoreError('Stale independent review identity')
+        if not state.get('preparerId') or report['reviewerId'] == state['preparerId']:
+            raise StoreError('Independent reviewer must use a different context from preparerId')
+        if report['authority'] != state['authority']:
+            raise StoreError('Review authority must match approved scope; technical review cannot certify missing spec')
+
+    def _verify_qa_scope(self, state):
+        activity = (state.get('completion') or {}).get('activity', state['stage'])
+        if activity != 'qa':
+            return
+        if not state.get('qaStartSha') or not state.get('editPaths'):
+            raise StoreError('Approved QA editPaths and initial revision required')
+        changed = _git(state['worktree'], 'diff', '--name-only', '--no-renames', state['qaStartSha'], state['revision']['headSha']).splitlines()
+        if any(not any(path == allowed or path.startswith(allowed.rstrip('/') + '/') for allowed in state['editPaths']) for path in changed):
+            raise StoreError('QA changed files outside approved test editPaths; product fixes require Build approval')
+
+    def _verify_completion(self, state):
+        completion = state.get('completion') or {}
+        if (completion.get('activity') not in ('build', 'qa')
+                or any(completion.get(k) != state[k] for k in ('revision', 'planDigest', 'executionDigest'))):
+            raise StoreError('Current ready Build/QA completion required')
+        self._verify_baseline(state)
+        self._verify_acceptance(state)
+        report = state['checks'].get('review:independent', {})
+        self._verify_review(state, report)
+        if not report_passes(report, state['revision'], state['planDigest'], 'review:independent'):
+            raise StoreError('Passing independent review required')
+        self._verify_qa_scope(state)
+
+    def investigate(self, identifier, generation, data):
+        def change(state):
+            if state['stage'] != 'investigate' or state['status'] != 'active' or state['stopRequested']:
+                raise StoreError('Explicit active Investigate invocation required')
+            for key in ('question', 'conclusion'):
+                if not isinstance(data.get(key), str) or not data[key].strip():
+                    raise StoreError('Investigation needs question and conclusion')
+            for key in ('evidence', 'unknowns'):
+                if not isinstance(data.get(key), list) or any(not isinstance(v, str) or not v.strip() for v in data[key]):
+                    raise StoreError('Investigation needs evidence and unknowns lists')
+            if not data['evidence']:
+                raise StoreError('Investigation requires evidence references')
+            state['investigation'] = copy.deepcopy(data)
+            state.update(status='ready', nextStep='Invoke Plan explicitly with the investigation evidence')
+            state['result'] = dict(result=data['conclusion'], evidence=data['evidence'], blockers=data['unknowns'], next=state['nextStep'])
+        return self._change(identifier, generation, change, verify_plan=False)
+
+    def recover(self, identifier, generation, data):
+        with self.lock(identifier):
+            def change(state):
+                state['owner'] = self.owner
+                self._invalidate(state)
+                state.update(status='blocked', blocker={'detail': 'Owner recovered; reconcile preserved work and remote outcomes'},
+                             nextStep='Resume explicitly to reconcile preserved work')
+            return self._change(identifier, generation, change, verify_plan=False, recovery=data)
+
+    def adopt(self, identifier, generation, data):
+        with self.lock(identifier):
+            def change(state):
+                if state['version'] != 1:
+                    raise StoreError('Only incomplete legacy v1 records require adoption')
+                plan = data.get('plan')
+                if not isinstance(plan, str) or not plan.strip():
+                    raise StoreError('Explicit new manual plan required')
+                criteria = normalize_criteria(data.get('criteria'))
+                authority = normalize_authority(data.get('authority'))
+                execution = normalize_execution(data.get('execution'))
+                paths = self._edit_paths(data.get('editPaths', []))
+                state.setdefault('history', []).append({'legacyAdoption': True, 'stage': state['stage'],
+                                                      'checks': copy.deepcopy(state['checks'])})
+                self._invalidate(state)
+                _atomic(self._safe(self._path(identifier) / 'plan.md'), plan)
+                state.update(version=2, stage='planning', status='active', criteria=criteria, authority=authority,
+                    editPaths=paths, kind=data.get('kind', state.get('kind', 'feature')), qaStartSha=None, preparerId=None, invocations=[], planDigest=_digest(plan), approvalDigest=None,
+                    execution=execution, executionDigest=execution_digest(execution), approvalExecutionDigest=None,
+                    owner=self.owner, blocker=None, nextStep='Approve the adopted manual plan explicitly')
+                state['planDigest'] = _plan_digest(plan, state)
+            state = self.read(identifier)
+            recovery = data if state.get('owner') else None
+            return self._change(identifier, generation, change, verify_plan=False, adoption=True, recovery=recovery)

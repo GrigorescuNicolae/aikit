@@ -1,15 +1,19 @@
 # Final guarded publication
 
-Only the interactive root calls CLI `publish` directly through Bash after Build, QA and
-Review pass. No publisher worker or finalize agent. The approved spec and exact execution
-contract cover eventual push/PR; there is no extra confirmation at every lane or at the
-end. Worker push/PR prohibitions do not prohibit this approved root operation.
+Only an explicit user invocation of `/factory-publish` authorizes publication now. The
+interactive root selects begin command publish and calls CLI `publish` directly through
+Bash with current complete evidence. QA is optional, not a mandatory prior stage. No
+publisher worker or finalize agent. Plan/execution approval constrains eventual push/PR,
+but a recommendation or Build readiness is not a Publish invocation. No redundant approval
+is needed after this invocation when the approved contract remains unchanged.
 
 ## Preconditions
 
 1. Read current validated state and generation with the same claim owner. Both plan and
    execution digests must match approval. All required reports/runner evidence must be
-   complete at the exact full head/base/merge-base and purpose. Pin/checks/publish require
+   complete at the exact full head/base/merge-base and purpose: current real runner, required
+   criteria (including manual/browser/live) and independent final review. Pending human
+   evidence blocks publication even after technical review. Pin/checks/publish require
    clean work; no later code/test/evidence commit may reuse green proof.
 2. CLI verifies assigned registered worktree/branch/base, local HEAD, origin fetch/push and
    remote base. Remote head must equal the initial or explicitly reconciled snapshot. An
@@ -58,3 +62,8 @@ tracker status/control labels or board writes. Disable ADO automatic work-item t
 native linking. Approved split/item/additive parent writes use root's separate `external`
 lifecycle and ledger, never a final worker. Finally reload state and release the same owner
 with latest generation on success or failure, preserving work and uncertain outcomes.
+
+End with result, evidence, blockers and ONE recommended next action with its reason. A
+recommendation does not authorize another command. Legacy v1 is read-only; incomplete work
+needs explicit adoption/reapproval, never the legacy automatic flow. Completed done stays
+terminal regardless of state version.

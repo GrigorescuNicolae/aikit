@@ -1,21 +1,23 @@
-# Independent QA test-gap audit
+# Concrete test gaps
 
-One read-only workflow checker; no agents, edits, external writes or Builder narrative.
-Inputs: approved criteria/digest, exact full head/base/merge-base, worktree and changed files.
-Form independent conclusions first. Return the workflow report schema for this role/range.
+Use within an explicitly approved QA scope or the single independent review, not as another
+mandatory auditor. QA is optional and does not require full Plan ceremony. Read the approved
+authority/behavior-preservation contract, allowed test paths, criteria and exact revision.
 
-1. Ledger: each criterion → asserting file:line and unit/integration/e2e level, or none.
-   Merely executing the path is not an assertion.
-2. Probe changed inputs/branches: limit−1/limit/limit+1, zero/null/empty, Unicode/long input,
-   zero/one/many, money/date rounding and timezone boundaries, other user's ID/logged out,
-   error paths, retries/double-submit, concurrency, UI loading/empty/error/disabled and
-   accessibility role/name/focus. Mark pinned, exact missing witness, or justified n/a.
-3. Test the tests: own-mock assertions, expected values recomputed with implementation,
-   tests unable to fail and unverified assumptions about dependencies.
-4. High = untested criterion or auth/money/security/data-loss gap: blocking Verification.
-   Medium = partial branches or missing loading/empty/error; Low = cosmetic. Record both
-   as nonblocking, never omit them. Scope/approval needs are Human, not a test-writing task.
+1. Map each criterion to an actual assertion file:line and unit/integration/e2e level, or
+   mark missing. Merely executing a path is not an assertion.
+2. Probe relevant boundaries/error paths: zero/one/many, empty/null, limit-1/limit/limit+1,
+   Unicode, other user's identity, retries/double-submit and concurrency. For UI behavior,
+   consider loading/empty/error/disabled states, accessible role/name and keyboard focus.
+   Pick cases justified by changed risk; do not grow a generic test checklist into scope.
+3. Test the tests: own-mock assertions, expected values recomputed by the implementation,
+   assertions unable to fail and unverified dependency assumptions are weak evidence.
+4. For test edits use TDD/meaningful red and green where feasible; disclose limitations.
+   Product fixes, ambiguous behavior, changed requirements and new dependencies need a human
+   gate. Never silently change product code to force tests green or invent desired behavior.
+5. Root runs the real CLI runner after edits and obtains its own separate independent review
+   at the new revision. Earlier Build review cannot cover later test changes. Required
+   manual/browser/live proof remains separate and pending if unavailable.
 
-Unavailable range/inputs or uncertain coverage returns insufficient_data, never an empty
-clean report. QA fixes verification gaps red-first; product fixes route to Build. Any QA
-commit invalidates affected evidence and requires a fresh checkpoint before advancement.
+Return concrete gaps, witnesses, actual commands/results and limits. Missing information is
+insufficient_data, not an empty clean report. Findings are recommendations, not permissions.

@@ -50,8 +50,8 @@ def _interruptions():
 def run_baseline(store, identifier, generation):
     with store.lock(identifier), _interruptions():
         state = store._current(identifier, generation)
-        if state['stage'] != 'qa':
-            raise StoreError('QA stage required for baseline')
+        if state['stage'] not in ('build', 'qa'):
+            raise StoreError('Explicit Build or QA required for baseline')
         store._verify_git(state)
         execution = state['execution']
         if execution_digest(execution) != state['approvalExecutionDigest']:
@@ -127,20 +127,21 @@ def run_baseline(store, identifier, generation):
         _json_write(run / 'result.json', record)
         def finish(current):
             store._verify_git(current)
-            if current['stage'] != 'qa' or current['planDigest'] != state['planDigest'] or current['revision'] != state['revision'] or current['executionDigest'] != state['executionDigest']:
+            current['completion'] = None
+            if current['stage'] != state['stage'] or current['planDigest'] != state['planDigest'] or current['revision'] != state['revision'] or current['executionDigest'] != state['executionDigest']:
                 raise StoreError('Baseline identity changed while commands ran')
             if current['stopRequested']:
                 current.update(status='paused', baseline=record, nextStep='Resume explicitly after stop')
-                current['checks'].pop('qa:baseline', None)
+                current['checks'].pop('baseline:commands', None)
                 return
             if success:
                 record['status'] = 'complete'
-                report = dict(stage='qa', purpose='qa:baseline', status='complete', findings=[], planDigest=state['planDigest'],
+                report = dict(stage=state['stage'], executionDigest=state['executionDigest'], purpose='baseline:commands', status='complete', findings=[], planDigest=state['planDigest'],
                               revision=copy.deepcopy(state['revision']), commands=copy.deepcopy(results))
                 record['report'] = report
-                current['checks']['qa:baseline'] = report
+                current['checks']['baseline:commands'] = report
             else:
-                current['checks'].pop('qa:baseline', None)
+                current['checks'].pop('baseline:commands', None)
                 current.update(status='blocked', blocker={'detail': 'Approved baseline command failed or timed out',
                     'recommendation': 'Inspect local command logs and remediate'}, nextStep='Inspect baseline logs')
             current['baseline'] = copy.deepcopy(record)

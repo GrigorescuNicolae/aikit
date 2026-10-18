@@ -1,64 +1,32 @@
-# Independent stage checks
+# One independent review, optional workflow adapter
 
-The root owns lifecycle operations through direct Bash CLI calls. The checks-only
-`workflows/factory-deliverable.js` takes `{repo,deliverableId,stage,checkpoint:<full state>,tier?}`
-and returns `{stage,planDigest,revision,reports:[<full independent reports>]}`. It never
-claims, starts, pins, advances, releases, runs baseline or publishes. No control agents,
-finalize-at-pass agents, publisher or redundant Review preparation.
+Root owns CLI claim/begin/start/pin/baseline/acceptance/conclude/release and publication.
+Workers never own lifecycle or provider mutations. Read references/reviewer-role.md.
 
-## Preparation and identity
+Direct Agent is sufficient for the single independent reviewer inside Build or QA.
+`workflows/factory-deliverable.js` is an optional adapter for that same reviewer, not an
+additional mandatory check or pipeline. Input is {repo,deliverableId,stage,checkpoint:<full
+validated v2 state>}, stage build or qa. Output is {stage,planDigest,revision,reports:[report]}.
+It launches no preparer, nested reviewers, state-control or publisher agents.
 
-Root launches Build/QA preparation through Agent, then calls `pin`; no Review preparer.
-The CLI computes full Git head/base/merge-base SHAs and preserves initial remote head
-separately. A clean registered worktree and approved plan/execution are required for a
-checkpoint. Preparation can recover preserved dirty work; uncommitted changes cannot be
-verified. Workers cannot self-certify independent purposes or alter lifecycle state.
+Root first runs the separate Builder/test-improver, pins the clean revision, executes actual
+approved commands through baseline and records criterion evidence. A worker's test narrative
+is not runner proof. Missing manual/browser/live evidence remains pending. Supply explicit
+approved spec/authority and current full revision; the reviewer reads connected code and
+invokes engineering:ponytail-review once, covering spec, correctness and tests distinctly.
+No routine Standards/Spec fanout, QA audit or truth-role chain.
 
-Store reports and full workflow bundles under the primary checkout's ignored
-`.claude/factory/deliverables/<id>/`. Bind each report to stage, purpose, exact approved
-plan digest and full revision. Include status, criterion/witness findings and stable prior
-finding IDs. Keep preparer hypotheses and sibling findings private until each checker has
-formed its own conclusions from criteria and raw code/history.
+The report binds planDigest, executionDigest, revision, selected stage and purpose
+review:independent. reviewerId is a unique assigned reviewer context identifier distinct from preparerId;
+root verifies actual separate Agent launches, recording runtime provenance when available;
+authority copies state.authority exactly. coverage requires nonempty spec, correctness and
+tests assessments. status complete means review finished, not a pass regardless of findings;
+missing evidence is insufficient_data. Findings carry category/detail/blocking; concrete
+witnesses belong in detail. Do not substitute confidence scores for evidence.
 
-## Required evidence
-
-| Stage | Independent workflow checks | Other evidence |
-|---|---|---|
-| Build | Standards and Spec separately | Build preparation |
-| QA | Test-gap auditor when risk requires | CLI runner baseline plus separate manual/UI evidence |
-| Review | Standards and Spec separately; Code-grounder and Historian when risk requires | Prior criterion proofs and finding history |
-
-Unknown/non-trivial/sensitive effects take the conservative audit/truth path. Risk follows
-effects and verification gaps, never labels or line count. Reuse accepted reports only at
-exact plan/revision/stage/purpose identity; final-review independence remains required.
-
-Findings carry Human, Code, Verification or Over-engineering category, severity, criterion
-and file:line/witness evidence. Truth checks include numeric confidence 0–100; both must
-meet 70. Over-engineering alone is nonblocking Should fix and cannot reduce confidence.
-Missing/unverifiable confidence or unavailable evidence is insufficient data.
-
-QA baseline is produced only by `baseline ID` from approved structured execution commands,
-without shell interpolation. The runner persists stdout/stderr paths, exit codes, duration
-and plan/execution/revision identity. Agent-declared exit codes are not baseline evidence.
-Timeout, nonzero, interruption, stop or revision/worktree drift cannot pass. Empty commands
-do not imply green. This version requires meaningful executable verification; a purely
-manual baseline is unsupported. Non-scriptable criteria need separate proof, never a
-fictional automated baseline. A tracked output change needs a
-new checkpoint and rerun. Automated commands cannot claim browser/manual/live coverage.
-
-## Conclude and route
-
-Root submits the full workflow output to CLI `conclude`. The store validates the entire
-bundle before atomically persisting reports and decision; QA baseline is composed from
-state. No LLM pass override, partial bundle acceptance or self-review substitution.
-
-Follow persisted `conclude.decision.outcome`: `pass` advances mechanically, `blocked`
-returns to the human, `remediate` routes findings to the appropriate preparation worker.
-Human > Code > Verification: Code goes to Build; Verification originating in Build stays
-Build, all other Verification goes to QA. Insufficient data/confidence blocks for evidence
-without automatically spending code-remediation budget. Each remediation debits its
-originating stage, at most two across resume; reviewers never fix their own findings.
-
-Any code/test/evidence commit invalidates affected checks. Root pins and starts a fresh
-stage workflow from current state, never cached replay. Only root's guarded CLI publication
-after all gates may push/create/update the final PR; workers remain read-only or local-only.
+Root submits the full report to conclude. Deterministic engine composes the real runner,
+required criterion proofs and independent report. It stays on the selected activity and
+recommends a next action, never automatically begins another command. Code/test changes
+invalidate final review: repin, rerun actual commands/affected evidence and obtain a fresh
+independent review. At most two in-scope remediation rounds across resume; human/scope/
+product/dependency gates stop immediately. No extra retry debit or automatic publication.

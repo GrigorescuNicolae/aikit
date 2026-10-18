@@ -14,7 +14,7 @@
     {
       "name": "media",
       "source": "./plugins/media",
-      "description": "Media skills for Claude Code. Currently: /watch — let Claude watch a video (frames + transcript).",
+      "description": "Media skills for Claude Code. Currently: /watch \u2014 let Claude watch a video (frames + transcript).",
       "version": "0.2.0",
       "category": "media",
       "keywords": [
@@ -32,7 +32,7 @@
       "name": "productivity",
       "source": "./plugins/productivity",
       "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /communication-style (personal communication profile), /fork-tab (fork the conversation into an Orca tab).",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "category": "productivity",
       "keywords": [
         "productivity",
@@ -144,8 +144,8 @@
     {
       "name": "factory",
       "source": "./plugins/factory",
-      "description": "One GitHub/ADO item or idea: approve plan, verification commands and publication policy; root-driven CLI lifecycle with Build/QA preparation, independent stage checks and one final PR. Durable recovery/status/stop; no boards, tracker status changes or automatic merge.",
-      "version": "0.3.2",
+      "description": "Six explicit user-only commands: Plan, Investigate, Build with mandatory independent review, read-only Review, optional test-improvement QA and guarded Publish. Read-only factory selector with status/explicit stop; no automatic pipeline, boards, tracker status changes or merge.",
+      "version": "0.3.3",
       "category": "development",
       "keywords": [
         "factory",

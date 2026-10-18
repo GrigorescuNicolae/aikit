@@ -6,12 +6,13 @@ Only the provider may generate the approved GitHub native issue reference after 
 the source and default target branch; it closes the issue at later human merge, not now.
 No fabricated verification or implicit approval.
 
-## Local lane reports
+## Local activity reports
 
 Keep detailed reports under the ignored deliverable directory, not tracked evidence dumps
 or tracker progress comments. Include role, approved plan digest, full head/base/merge-base,
 commands/results, criterion → proof ledger, gaps, risk reasons and stable prior finding IDs.
-Standards and Spec are separate sections/results. Rechecking a finding records fixed,
+Keep spec/authority, correctness and tests coverage distinct within ONE independent review.
+Without a spec, report technical-only limits rather than certify functional acceptance. Rechecking a finding records fixed,
 unfixed or no longer applicable with current evidence; a resolved thread is not proof.
 For blockers use `${CLAUDE_PLUGIN_ROOT}/references/block-template.md`.
 
@@ -42,3 +43,7 @@ Reconcile an existing PR instead of duplicating it. Marker-block updates, when s
 by the publication helper, preserve unrelated human text and require the verified PR head.
 Checking head and editing are not atomic; revalidate and stop if a race is observed.
 No automatic tracker comments/status/labels, PR approval, merge or auto-complete.
+
+Every public command ends with result, evidence, blockers and ONE recommended next action
+with its reason. Recommendations are not authorization. Keep detailed evidence local rather
+than repeating the whole approved plan or checklist in every handoff.

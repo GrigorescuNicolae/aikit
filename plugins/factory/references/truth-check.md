@@ -1,22 +1,15 @@
-# Independent adversarial truth-check
+# Evidence-grounded review
 
-One read-only workflow worker per role. No agents, edits, publication or tracker mutation.
-Inputs: approved plan/digest, pinned full head/base/merge-base, worktree and changed files.
-Read criteria and raw diff/history; form hypotheses BEFORE consulting the Builder account.
-Never read preparer hypotheses or sibling findings before reaching your own conclusions.
+Historical reference only: factory's manual flow does not launch separate Code-grounder or
+Historian roles, require confidence-score thresholds or run a second review engine. The
+single independent reviewer uses references/reviewer-role.md and engineering:ponytail-review.
 
-- Code-grounder: verify cited file:line at the exact head, each claimed effect and criterion
-  against real code/tests; challenge security, boundaries, concurrency and failure paths.
-- Historian: inspect blame, ADRs, relevant incidents/reverts for recurring mistakes and
-  incompatible assumptions. Prefer local Git; an unavailable fact is not proof of safety.
+Useful adversarial questions remain part of that one review: do cited file:line witnesses
+exist at the exact target, do assertions prove the claimed behavior, do connected error/
+concurrency/security paths hold, and does relevant local history reveal a known regression?
+Read approved criteria and raw code before adopting the preparer's narrative. Unavailable
+facts are limits to report, not proof of safety or permission for extra live operations.
 
-Return identity, complete/insufficient_data, findings and confidence 0–100 using the actual
-workflow schema. Classify Gap/Bug/Scope drift as Code, Verification miss as Verification,
-required human choices as Human. Severity is Blocker/Should fix/Nit with concrete criterion,
-file:line and witness. Over-engineering alone is nonblocking Should fix and does not reduce
-confidence; taste is not a defect. No issue means no invented finding.
-
-Both independent scores must meet confidence 70. Missing information, unverifiable
-confidence or a stale range fails closed. CLI `conclude` computes the decision; root
-routes its persisted outcome. The checker never finalizes, advances or fixes its own
-findings. An important human/scope gate returns to the root now.
+No nested reviewers, fixes, publication or lifecycle control. Missing evidence is
+insufficient_data. Root's common deterministic engine validates the independent report,
+real runner and required criteria; subjective confidence is not an acceptance substitute.

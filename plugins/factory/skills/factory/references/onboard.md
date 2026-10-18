@@ -10,8 +10,8 @@ first, and inspect discoverable facts before asking.
 2. Confirm tracker provider/repository or organization/project separately from code-host
    repository and target base. Detect candidates, then show exactly what will be used.
    Reject ADO Server and old board config; no migration of old waves.
-3. Check engineering/productivity skills, Agent for Build/QA preparation, Bash for direct
-   CLI lifecycle operations and the Workflow tool for independent checks. Missing
+3. Check engineering/productivity skills, Agent for separate Builder/test-improver and independent reviewer, plus Bash for direct
+   CLI lifecycle operations. Workflow is optional for the same single review adapter. Missing
    capabilities stop execution with a concrete recommendation; never emulate a forbidden
    tool, broaden permissions or edit harness configuration to get past a refusal.
 4. Show the minimal configuration from
@@ -21,5 +21,6 @@ first, and inspect discoverable facts before asking.
 5. Validate config and read-only provider access through the helpers. No board creation,
    label creation, status edits or live smoke-test writes as a setup check.
 
-End with confirmed tracker/code host/base and the next action: select an item or describe
-an idea with `/factory`. Local tests and authorized real-provider smoke tests are separate.
+End with result (confirmed tracker/code host/base), evidence, blockers and ONE next
+recommendation with its reason, usually `/factory-plan` for the selected idea/item. Never
+invoke the recommendation. Local tests and authorized real-provider smoke tests are separate.
