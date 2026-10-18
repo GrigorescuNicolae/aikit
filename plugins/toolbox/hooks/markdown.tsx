@@ -1,7 +1,9 @@
 import type { ElementTable, RenderChildren } from 'claude-code'
 
 import { BLUE, CODE_BG, COMMENT, CYAN, FOREGROUND, GREEN, ORANGE, PURPLE, RED, YELLOW } from './palette'
+import { flowchart } from './flowchart'
 import { sequence } from './sequence'
+import type { Segment } from './sequence'
 
 const CODE_FENCE = '```'
 
@@ -78,9 +80,9 @@ function diffLine(t: ElementTable, text: string) {
   return <Text color={color}>{text.length === 0 ? ' ' : text}</Text>
 }
 
-function body(t: ElementTable, language: string, source: string, columns: number) {
+function body(t: ElementTable, language: string, source: string, columns: number, drawn?: Map<string, Segment[][]>) {
   const { Code, Text } = t
-  const diagram = language === 'mermaid' ? sequence(source, columns) : undefined
+  const diagram = language === 'mermaid' ? drawn?.get(source) ?? sequence(source, columns) ?? flowchart(source, columns) : undefined
   if (diagram) return diagram.map(row => <Text>{row.length === 0 ? ' ' : row.map(s => <Text color={s.color} bold={s.bold}>{s.text}</Text>)}</Text>)
   if (DIFF_LANGUAGES.has(language)) return source.split('\n').map(text => diffLine(t, text))
   if (PLAIN_LANGUAGES.has(language)) return source.split('\n').map(text => plainLine(t, text))
@@ -88,13 +90,13 @@ function body(t: ElementTable, language: string, source: string, columns: number
 }
 
 /* A fenced block on its own background, its language as a dim label above */
-function codeBlock(t: ElementTable, language: string, source: string, columns: number) {
+function codeBlock(t: ElementTable, language: string, source: string, columns: number, drawn?: Map<string, Segment[][]>) {
   const { Box, Text } = t
   return (
     <Box flexDirection="column">
       {language.length > 0 && <Text color={COMMENT}>{language}</Text>}
       <Box flexDirection="column" backgroundColor={CODE_BG} paddingX={1}>
-        {body(t, language, source, columns - 2)}
+        {body(t, language, source, columns - 2, drawn)}
       </Box>
     </Box>
   )
@@ -125,7 +127,8 @@ function line(t: ElementTable, text: string, columns: number) {
 }
 
 /** Light markdown in the Tokyo Night colors; code fences go to `codeBlock`, tables to the engine's Markdown. */
-export function markdown(t: ElementTable, raw: string, columns: number) {
+/** `drawn`: flowcharts already laid out by mermaid-ascii, by source; the rest fall back to the built-in renderers. */
+export function markdown(t: ElementTable, raw: string, columns: number, drawn?: Map<string, Segment[][]>) {
   const { Box, Markdown } = t
   const lines = raw.replace(/\r\n/g, '\n').split('\n')
   const rows = []
@@ -137,7 +140,7 @@ export function markdown(t: ElementTable, raw: string, columns: number) {
       const language = current.trimStart().slice(CODE_FENCE.length).trim()
       const code = []
       while (++index < lines.length && !(lines[index] ?? '').trimStart().startsWith(CODE_FENCE)) code.push(lines[index])
-      rows.push(codeBlock(t, language, code.join('\n'), columns))
+      rows.push(codeBlock(t, language, code.join('\n'), columns, drawn))
       continue
     }
 

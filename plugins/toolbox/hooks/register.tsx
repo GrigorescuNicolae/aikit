@@ -1,10 +1,11 @@
 import { atom, memberOf, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AutoStarting, McpState, Settings, ToolboxTab } from '../types'
+import type { AutoStarting, McpState, SetupTool, Settings, ToolboxTab } from '../types'
 import { autoStarting, errorText, importServer, inspectLaunch, mcpProfiles, normalizeMcpMode, openMcpSession, profileIdentity, updatePlugins, MCP_MODES } from './mcp'
 
 import { markdown } from './markdown'
+import { drawFlowcharts, inspect, install, TOOLS } from './setup'
 import { BLUE, CYAN, GREEN, RED, PURPLE, YELLOW, ORANGE, COMMENT, FOREGROUND, HIGHLIGHT, CODE_BG } from './palette'
 
 const STORE_KEY = 'settings'
@@ -24,11 +25,13 @@ const TOOLBOX_WIDTH = 56
 /* profiles beyond this count go into two columns */
 const ONE_COLUMN_MAX = 5
 const tab = atom({ plugin: 'toolbox', key: 'tab' } as const, 'view' as ToolboxTab)
+const setup = atom({ plugin: 'toolbox', key: 'setup' } as const, [] as SetupTool[])
 
 const TABS: { key: ToolboxTab; hotkey: string; label: string }[] = [
   { key: 'view', hotkey: 'v', label: 'View' },
   { key: 'mcp', hotkey: 'm', label: 'MCP' },
   { key: 'plugins', hotkey: 'u', label: 'Plugins' },
+  { key: 'setup', hotkey: 's', label: 'Setup' },
 ]
 
 const TOGGLES: { key: keyof Settings; hotkey: string; label: string }[] = [
@@ -160,6 +163,7 @@ async function selectTab($: EngineInterface, key: ToolboxTab) {
   await update($, mcp, state => ({ ...state, error: undefined, notice: undefined, opened: false }))
   await update($, tab, () => key)
   if (key === 'mcp') await openMcp($)
+  if (key === 'setup') await refreshSetup($)
 }
 
 /* the claim every long action takes, so two presses never run at once */
@@ -197,6 +201,16 @@ async function refreshPlugins($: EngineInterface) {
     if (failed.length) throw new Error(`Failed: ${failed.join(', ')}`)
     return updated.length ? `${updated.length} updated, restart to load.` : 'All up to date.'
   })
+}
+
+async function refreshSetup($: EngineInterface) {
+  const tools = await inspect($).catch(() => [])
+  await update($, setup, () => tools)
+}
+
+async function installTool($: EngineInterface) {
+  await busyWith($, () => install($))
+  await refreshSetup($)
 }
 
 async function applyMcp($: EngineInterface) {
@@ -364,6 +378,28 @@ export const register: Register = on => {
       </Box>
     )
 
+    const tools = await read($, setup)
+    const setupTab = (
+      <Box flexDirection="column">
+        <Text color={COMMENT} wrap="wrap">Optional tools the toolbox uses when they are installed.</Text>
+        {TOOLS.map(tool => {
+          const found = tools.find(entry => entry.key === tool.key)
+          return (
+            <Box key={`setup-${tool.key}`} flexDirection="column" marginTop={1}>
+              <Box justifyContent="space-between">
+                <Text color={FOREGROUND} bold>{tool.label}</Text>
+                {found === undefined ? <Text color={COMMENT}>checking…</Text>
+                  : found.installed ? <Text color={GREEN}>✓ installed</Text>
+                  : control(`setup-install-${tool.key}`, servers.applying ? 'Installing…' : 'Install', locked, () => installTool($), 'i')}
+              </Box>
+              <Text color={COMMENT} wrap="wrap">{tool.purpose}</Text>
+              {found?.path && <Text color={COMMENT} wrap="truncate-middle">{found.path}</Text>}
+            </Box>
+          )
+        })}
+      </Box>
+    )
+
     const below = await next(e)
     return (
       <Box flexDirection="column">
@@ -378,7 +414,7 @@ export const register: Register = on => {
               </Box>
             </Box>
             <Text color={COMMENT}>{'─'.repeat(width - 4)}</Text>
-            {active === 'view' ? view : active === 'mcp' ? mcpTab : pluginsTab}
+            {active === 'view' ? view : active === 'mcp' ? mcpTab : active === 'setup' ? setupTab : pluginsTab}
             {status}
           </Box>
         </Box>
@@ -450,6 +486,8 @@ export const register: Register = on => {
     const { Box, Text } = t
     const metrics = await read($, memberOf(answerMetrics, e))
     const stop = metrics && STOP_LABELS[metrics.reason]
+    const columns = Math.max(10, (e.viewport?.columns ?? 80) - 4)
+    const drawn = await drawFlowcharts($, e.props.text, columns - 4).catch(() => undefined)
 
     return (
       <Box flexDirection="column" marginTop={e.props.isFirstOfReply ? 1 : 0}>
@@ -463,7 +501,7 @@ export const register: Register = on => {
           </Text>
         )}
         <Box paddingLeft={2}>
-          {markdown(t, e.props.text, Math.max(10, (e.viewport?.columns ?? 80) - 4))}
+          {markdown(t, e.props.text, columns, drawn)}
         </Box>
         {e.props.isSummary && <Box paddingLeft={2}><Text color={COMMENT}>· summary</Text></Box>}
       </Box>

@@ -1,12 +1,12 @@
 # toolbox
 
-`◆ Toolbox` in the prompt footer (or `/toolbox`) opens a box above the prompt with three tabs: **View** (`v`), **MCP** (`m`) and **Plugins** (`u`). Only the open tab is drawn.
+`◆ Toolbox` in the prompt footer (or `/toolbox`) opens a box above the prompt with four tabs: **View** (`v`), **MCP** (`m`), **Plugins** (`u`) and **Setup** (`s`). Only the open tab is drawn.
 
 ## View
 
 | Toggle | Key | Default | What it does |
 |--------|-----|---------|--------------|
-| Pro View | `p` | **on** | Redraws the transcript in Tokyo Night: one line per tool call with a Nerd Font icon, its summary, `+/-` counts and duration; task rows; markdown, code blocks on a background, diffs colored by line, mermaid `sequenceDiagram`s drawn as diagrams; a `You` / `Claude` header with turn duration, output tokens, cache hit and stop reason. |
+| Pro View | `p` | **on** | Redraws the transcript in Tokyo Night: one line per tool call with a Nerd Font icon, its summary, `+/-` counts and duration; task rows; markdown, code blocks on a background, diffs colored by line, mermaid `sequenceDiagram`s and `flowchart`s drawn as diagrams; a `You` / `Claude` header with turn duration, output tokens, cache hit and stop reason. |
 | Edit diffs | `d` | on | Show the unified diff under each edit (Pro View only). |
 | Tool outputs | `o` | off | Show the last 10 lines of each shell call, stderr included (Pro View only). |
 
@@ -27,6 +27,16 @@ To make a profile, write the file by hand, or add the server the usual way (`cla
 
 Icons need a [Nerd Font](https://www.nerdfonts.com) in the terminal.
 
+## Setup
+
+Optional tools the toolbox uses when they are on the machine, each with its state and an `Install` button (`i`).
+
+| Tool | Used for | Install |
+|------|----------|---------|
+| [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii) | Pro View draws mermaid `flowchart`s with it: clearer loops and edge labels than the built-in renderer | Downloads the latest release into `~/.claude/toolbox/bin`; a copy on `PATH` is used too |
+
+Without it, flowcharts fall back to the built-in renderer below. A flowchart runs the binary once per session (about 10 ms), then is redrawn from memory.
+
 ## Install
 
 ```
@@ -34,3 +44,14 @@ Icons need a [Nerd Font](https://www.nerdfonts.com) in the terminal.
 ```
 
 Develop: `claude plugin test ./plugins/toolbox`, live with `claude --plugin-dir ./plugins/toolbox`.
+
+## Credits
+
+Without mermaid-ascii, flowcharts are laid out by [beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid) 1.1.3 (MIT),
+bundled with [entities](https://github.com/fb55/entities) (BSD-2-Clause) as one local file,
+`hooks/vendor/beautiful-mermaid.js`: a hooks module cannot load npm packages. Only `renderMermaidASCII`
+is kept; the ELK layout engine it uses for SVG is stubbed out. Sequence diagrams stay on our own
+`hooks/sequence.ts`. To regenerate, install `beautiful-mermaid` and bundle
+`export { renderMermaidASCII } from 'beautiful-mermaid'` with esbuild (`--bundle --format=esm
+--platform=neutral --main-fields=module,main --minify`), aliasing `elkjs/lib/elk.bundled.js` to a
+module whose default export throws, then put the header comment back.

@@ -4,7 +4,10 @@ export type Settings = {
   outputs: boolean
 }
 
-export type ToolboxTab = 'view' | 'mcp' | 'plugins'
+export type ToolboxTab = 'view' | 'mcp' | 'plugins' | 'setup'
+
+/* one optional machine tool: whether the toolbox found it, and where */
+export type SetupTool = { key: string; installed: boolean; path?: string }
 
 export type McpMode = 'auto' | 'bypassPermissions'
 export type McpProfile = { name: string; error?: string }
@@ -35,6 +38,6 @@ export type AnswerMetrics = {
 
 declare module 'claude-code' {
   interface PluginState {
-    toolbox: { settings: Settings; isOpen: boolean; durationMs: StateFamily<number>; activeTurn: { id: string; messageId?: string } | null; answerMetrics: StateFamily<AnswerMetrics | null>; mcp: McpState; tab: ToolboxTab }
+    toolbox: { settings: Settings; isOpen: boolean; durationMs: StateFamily<number>; activeTurn: { id: string; messageId?: string } | null; answerMetrics: StateFamily<AnswerMetrics | null>; mcp: McpState; tab: ToolboxTab; setup: SetupTool[] }
   }
 }

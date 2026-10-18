@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { flowchart } from '../hooks/flowchart'
 import { sequence } from '../hooks/sequence'
 
 const SURFACES = ['terminal', 'desktop'] as const
@@ -367,6 +368,108 @@ test('on draws a mermaid sequenceDiagram as a diagram, not as Code', async ($, o
   const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props: { text, isFirstOfReply: true } as never, viewport: { columns: 160, rows: 40 } } as never)
   expect(await ui.find({ type: 'Code' })).toBeUndefined()
   expect((await ui.find({ type: 'Text', text: /^Client$/ }))?.props.bold).toBe(true)
+})
+
+const FLOW = [
+  'flowchart TD',
+  '    A[scrie testul] --> B[rulează]',
+  '    B --> C{trece?}',
+  '    C -->|nu| D[repară codul] --> B',
+  '    C -->|da| E([commit])',
+].join('\n')
+
+test('flowchart draws boxes, a decision, labelled edges and arrowheads in the palette', () => {
+  const rows = flowchart(FLOW, 120)
+  const lines = (rows ?? []).map(row => row.map(s => s.text).join(''))
+
+  expect(lines.some(line => line.includes('│scrie testul│'))).toBe(true)
+  expect(lines.some(line => line.includes('trece?'))).toBe(true)
+  expect(lines.some(line => line.includes('◇'))).toBe(true)
+  expect(lines.some(line => line.includes('da'))).toBe(true)
+  expect(lines.every(line => !line.includes('\x1b'))).toBe(true)
+  expect(lines[lines.length - 1]?.trim()).toMatch(/^└─+┘$/)
+  expect(rows?.flat().find(s => s.text.includes('rulează'))?.color).toBe('#c0caf5')
+  expect(rows?.flat().find(s => s.text.includes('▼'))?.color).toBe('#ff9e64')
+})
+
+test('flowchart leaves other diagrams, and what does not fit, to the highlighter', () => {
+  expect(flowchart('sequenceDiagram\n  A->>B: hi', 120)).toBeUndefined()
+  expect(flowchart(FLOW, 10)).toBeUndefined()
+})
+
+test('on draws a mermaid flowchart as a diagram, not as Code', async ($, on) => {
+  setup(on)
+
+  const text = ['```mermaid', FLOW, '```'].join('\n')
+  const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props: { text, isFirstOfReply: true } as never, viewport: { columns: 160, rows: 40 } } as never)
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^flowchart$/ })).toBeUndefined()
+  expect((await ui.findAll({ type: 'Text' })).some(node => node.text.includes('scrie testul'))).toBe(true)
+})
+
+const GROOFF = '┌─────┐\n│ API │\n└──┬──┘\n   ▼\n┌─────┐\n│ log │\n└─────┘\n'
+
+function machine(on: On, { installed }: { installed: boolean }) {
+  const runs: string[][] = []
+  on('process.run' as never, ((_$: unknown, e: { argv: string[] }) => {
+    runs.push(e.argv)
+    if (e.argv[0] === 'uname') return { value: { exitCode: 0, stdout: 'Linux x86_64\n', stderr: '' } }
+    if (e.argv[0] === 'mermaid-ascii' && !installed) return { deny: 'not found' }
+    if (e.argv[0] === 'mermaid-ascii' && e.argv[1] === '--help') return { value: { exitCode: 0, stdout: 'Usage', stderr: '' } }
+    if (e.argv[0] === 'mermaid-ascii') return { value: { exitCode: 0, stdout: GROOFF, stderr: '' } }
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  }) as never)
+  on('fs.exists' as never, (() => ({ value: false })) as never)
+  on('env.get' as never, ((_$: unknown, e: { name: string }) => ({ value: e.name === 'HOME' ? '/home/u' : undefined })) as never)
+  return runs
+}
+
+test('with mermaid-ascii installed, a flowchart is drawn by it, once per source', async ($, on) => {
+  setup(on)
+  const runs = machine(on, { installed: true })
+
+  const text = ['```mermaid', 'flowchart TD', '  A[API] --> B[log]', '```'].join('\n')
+  const props = { text, isFirstOfReply: true } as never
+  const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props, viewport: { columns: 160, rows: 40 } } as never)
+  expect((await ui.findAll({ type: 'Text' })).find(node => node.text === '▼' && node.props.color)?.props.color).toBe('#ff9e64')
+  expect((await ui.findAll({ type: 'Text' })).some(node => node.text === 'API')).toBe(true)
+  expect((await ui.findAll({ type: 'Text' })).some(node => /grooff|ms/.test(node.text))).toBe(false)
+
+  await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props, viewport: { columns: 160, rows: 40 } } as never)
+  expect(runs.filter(argv => argv[0] === 'mermaid-ascii' && argv[1] === '-f')).toHaveLength(1)
+})
+
+test('without mermaid-ascii, a flowchart falls back to the built-in renderer', async ($, on) => {
+  setup(on)
+  machine(on, { installed: false })
+
+  const text = ['```mermaid', FLOW, '```'].join('\n')
+  const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props: { text, isFirstOfReply: true } as never, viewport: { columns: 160, rows: 40 } } as never)
+  expect((await ui.findAll({ type: 'Text' })).some(node => node.text.includes('scrie testul'))).toBe(true)
+})
+
+test('the Setup tab offers to install a missing tool and downloads its release', async ($, on) => {
+  setup(on)
+  const runs = machine(on, { installed: false })
+
+  const band = await openToolbox($)
+  await band.press({ key: 'tab-setup' })
+  expect((await band.find({ key: 'setup-install-mermaid-ascii' }))?.text).toContain('Install')
+
+  await band.press({ key: 'setup-install-mermaid-ascii' })
+  const curl = runs.find(argv => argv[0] === 'curl')
+  expect(curl?.at(-1)).toBe('https://github.com/AlexanderGrooff/mermaid-ascii/releases/latest/download/mermaid-ascii_Linux_x86_64.tar.gz')
+  expect(runs.some(argv => argv[0] === 'tar' && argv.includes('mermaid-ascii'))).toBe(true)
+})
+
+test('the Setup tab shows an installed tool as installed', async ($, on) => {
+  setup(on)
+  machine(on, { installed: true })
+
+  const band = await openToolbox($)
+  await band.press({ key: 'tab-setup' })
+  expect(await band.find({ key: 'setup-install-mermaid-ascii' })).toBeUndefined()
+  expect((await band.findAll({ type: 'Text' })).some(node => node.text.includes('✓ installed'))).toBe(true)
 })
 
 test('on draws a typed slash command on one compact line', async ($, on) => {
