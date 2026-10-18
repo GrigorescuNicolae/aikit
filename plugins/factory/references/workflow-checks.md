@@ -1,83 +1,64 @@
-# Workflow-managed checks
+# Independent stage checks
 
-A factory worker does not spawn agents. The root workflow launches independent read-only
-checks, then starts a new worker to finalize the lane. Never invoke an orchestration skill
-that requires nested agents from inside a worker.
+The root owns lifecycle operations through direct Bash CLI calls. The checks-only
+`workflows/factory-deliverable.js` takes `{repo,deliverableId,stage,checkpoint:<full state>,tier?}`
+and returns `{stage,planDigest,revision,reports:[<full independent reports>]}`. It never
+claims, starts, pins, advances, releases, runs baseline or publishes. No control agents,
+finalize-at-pass agents, publisher or redundant Review preparation.
 
-## Modes
+## Preparation and identity
 
-The workflow names the mode in the prompt:
+Root launches Build/QA preparation through Agent, then calls `pin`; no Review preparer.
+The CLI computes full Git head/base/merge-base SHAs and preserves initial remote head
+separately. A clean registered worktree and approved plan/execution are required for a
+checkpoint. Preparation can recover preserved dirty work; uncommitted changes cannot be
+verified. Workers cannot self-certify independent purposes or alter lifecycle state.
 
-- **prepare**: establish the worktree and immutable range, perform the lane's local work,
-  then return a checkpoint or a terminal exit. Never claim an independent check ran locally.
-- **finalize**: read the supplied checkpoint, check results and decision. Continue on the
-  same worktree/revision; do not repeat preparation or substitute a new branch tip for the
-  reviewed SHA. Only this worker publishes successful lane handoffs.
+Store reports and full workflow bundles under the primary checkout's ignored
+`.claude/factory/deliverables/<id>/`. Bind each report to stage, purpose, exact approved
+plan digest and full revision. Include status, criterion/witness findings and stable prior
+finding IDs. Keep preparer hypotheses and sibling findings private until each checker has
+formed its own conclusions from criteria and raw code/history.
 
-A preparation may report an existing terminal exit for an actual bounce, human gate or
-failure. Builder and Reviewer success requires `prepared`, not an early `advanced` return.
-Ordinary QA may finish in prepare only with explicit `auditRequired: false`. Sensitive
-or unknown risk cannot return an unaudited successful handoff.
+## Required evidence
 
-## Checkpoint
+| Stage | Independent workflow checks | Other evidence |
+|---|---|---|
+| Build | Standards and Spec separately | Build preparation |
+| QA | Test-gap auditor when risk requires | CLI runner baseline plus separate manual/UI evidence |
+| Review | Standards and Spec separately; Code-grounder and Historian when risk requires | Prior criterion proofs and finding history |
 
-Return these fields through the workflow schema:
+Unknown/non-trivial/sensitive effects take the conservative audit/truth path. Risk follows
+effects and verification gaps, never labels or line count. Reuse accepted reports only at
+exact plan/revision/stage/purpose identity; final-review independence remains required.
 
-- `status: prepared`, `column`, `detail`;
-- `headSha`, `baseSha`, `mergeBaseSha`: full commit SHAs, resolved locally;
-- `worktree`: absolute worktree path at `headSha`, with no product edits left uncommitted;
-- `prUrl` (empty before a Builder creates its PR), `branch`;
-- `remoteHeadSha`: remote/PR head before local changes, empty only for a new unpublished
-  Builder branch. Preserve it across rechecks; it is distinct from the local `headSha`.
-- `changedLines`: additions plus deletions for the pinned range, excluding generated files;
-- `labels`: actual issue labels;
-- `truthGate`: config's `off`, `non-trivial` or `always`; `truthThreshold`: config's number;
-- `auditRequired`: true for sensitive QA changes (auth, money, security or data-loss), false
-  only after checking the diff as well as labels;
-- `revisionAttempt`: 0 initially, incremented for a new checkpoint after Builder fixes.
+Findings carry Human, Code, Verification or Over-engineering category, severity, criterion
+and file:line/witness evidence. Truth checks include numeric confidence 0–100; both must
+meet 70. Over-engineering alone is nonblocking Should fix and cannot reduce confidence.
+Missing/unverifiable confidence or unavailable evidence is insufficient data.
 
-Keep local preparation findings/hypotheses in worktree-local `prepared-review.md` (outside
-tracked content), so the finalizer can recover them. Verifier siblings must not read this
-file, other reviewers' findings or other check results. They form their own view first.
-Do not commit temporary preparation notes or accidentally include them in the next diff.
+QA baseline is produced only by `baseline ID` from approved structured execution commands,
+without shell interpolation. The runner persists stdout/stderr paths, exit codes, duration
+and plan/execution/revision identity. Agent-declared exit codes are not baseline evidence.
+Timeout, nonzero, interruption, stop or revision/worktree drift cannot pass. Empty commands
+do not imply green. This version requires meaningful executable verification; a purely
+manual baseline is unsupported. Non-scriptable criteria need separate proof, never a
+fictional automated baseline. A tracked output change needs a
+new checkpoint and rerun. Automated commands cannot claim browser/manual/live coverage.
 
-## Check reports
+## Conclude and route
 
-Every check returns `headSha`, `baseSha`, `mergeBaseSha`, `status` (`complete` or
-`insufficient_data`) and `findings`. Each finding has `category` (Code, Verification,
-Human, Over-engineering), `detail` with class/severity/criterion and file:line evidence,
-and `blocking` (true for actionable Blocker or Should fix, false for a Nit).
+Root submits the full workflow output to CLI `conclude`. The store validates the entire
+bundle before atomically persisting reports and decision; QA baseline is composed from
+state. No LLM pass override, partial bundle acceptance or self-review substitution.
 
-Truth checks also return numeric `confidence` (0–100), or `insufficient_data` status if
-confidence cannot be established. Over-engineering is always Should fix, nonblocking on
-its own and does not lower confidence. A taste concern is not a code defect.
+Follow persisted `conclude.decision.outcome`: `pass` advances mechanically, `blocked`
+returns to the human, `remediate` routes findings to the appropriate preparation worker.
+Human > Code > Verification: Code goes to Build; Verification originating in Build stays
+Build, all other Verification goes to QA. Insufficient data/confidence blocks for evidence
+without automatically spending code-remediation budget. Each remediation debits its
+originating stage, at most two across resume; reviewers never fix their own findings.
 
-Keep Standards and Spec reports separate in the handoff/report. A clean Standards result
-cannot cancel a Spec finding, or vice versa. The workflow computes a decision from all
-required results; a finalizer cannot turn a failed gate into a success.
-
-## Finalize safety
-
-The prompt supplies `{prepared, checks, decision}`. Read every required result before any
-successful handoff. Missing data, a failed gate or a different revision is not permission
-to redo the check yourself. Report the unavailable evidence and follow the failure/block
-contract supplied by the workflow.
-
-Publication is lane-specific:
-
-- **Review:** live PR head must equal the ORIGINAL prepared `headSha` before publication.
-  Never approve a moving branch or substitute the latest SHA for the reviewed one.
-- **Build/QA:** first verify local HEAD equals reviewed `headSha`. For an existing PR/remote
-  branch, verify the live remote equals the captured `remoteHeadSha` BEFORE pushing your
-  new checkpoint. First Build has no PR yet. Push normally, never force, then verify the
-  remote/live PR equals reviewed `headSha` before body edits or handoff. A concurrent remote
-  advance is not your own checkpoint: stop rather than overwrite it.
-
-All `factory-pr-body` edits use `--expect-head` with the reviewed `headSha`. No additional
-code/test/evidence commit may be created after a passing checkpoint: return a new prepared
-checkpoint for checks first. Any mismatch/helper refusal stops publication/readiness.
-Recheck head immediately before readiness and labels. This is not an atomic GitHub
-transaction: an external push can race the updates; stop if observed and invalidate
-merge-ready rather than silently approving a different revision.
-
-Do not merge. Preserve work on failures. Remove a worktree only when clean, with no force.
+Any code/test/evidence commit invalidates affected checks. Root pins and starts a fresh
+stage workflow from current state, never cached replay. Only root's guarded CLI publication
+after all gates may push/create/update the final PR; workers remain read-only or local-only.

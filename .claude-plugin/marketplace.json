@@ -32,7 +32,7 @@
       "name": "productivity",
       "source": "./plugins/productivity",
       "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /communication-style (personal communication profile), /fork-tab (fork the conversation into an Orca tab).",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "category": "productivity",
       "keywords": [
         "productivity",
@@ -55,7 +55,7 @@
     {
       "name": "engineering",
       "source": "./plugins/engineering",
-      "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec and /to-tickets turn a plan into a spec issue and vertical-slice tickets; /implement works a spec or ticket test-first; /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit and /ponytail-debt report on a whole repo.",
+      "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec writes a spec issue; model-invocable to-tickets drafts verifiable/integrable slices for an approved tracker or factory publication; /implement works a spec or ticket test-first; /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit and /ponytail-debt report on a whole repo.",
       "version": "0.2.2",
       "category": "development",
       "keywords": [
@@ -144,14 +144,14 @@
     {
       "name": "factory",
       "source": "./plugins/factory",
-      "description": "Personal build → QA → review pipeline over a GitHub Project board: /factory run takes Ready cards through test-first building, QA with evidence and an independent review, and leaves each as a PR ready for you to merge. Never merges.",
-      "version": "0.1.3",
+      "description": "One GitHub/ADO item or idea: approve plan, verification commands and publication policy; root-driven CLI lifecycle with Build/QA preparation, independent stage checks and one final PR. Durable recovery/status/stop; no boards, tracker status changes or automatic merge.",
+      "version": "0.3.0",
       "category": "development",
       "keywords": [
         "factory",
         "pipeline",
-        "kanban",
-        "github-projects",
+        "github",
+        "azure-devops",
         "tdd",
         "review",
         "workflow"

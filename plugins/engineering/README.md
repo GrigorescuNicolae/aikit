@@ -9,7 +9,7 @@ Engineering discipline skills.
 | `/retro` | typed | Retrospective over this session, a past session (`session <id>`, from the local logs), a PR (`pr <number>`, via `gh`) or the last `week`. Turns what had to be corrected or said twice into the cheapest durable fix: a lint/test/hook check, a written convention, or a one-line `CLAUDE.md` pointer, and flags steering lines that change nothing. |
 | `/implement` | typed | Implements a spec or ticket: fetches the ticket, works test-first through `tdd` at agreed seams, typechecks and runs single tests as it goes, the full suite at the end. |
 | `/to-spec` | typed | Turns what was already discussed into a spec (problem, solution, user stories, implementation and testing decisions, out of scope) and publishes it as a GitHub issue. No interview. |
-| `/to-tickets` | typed | Breaks a plan, spec or conversation into tracer-bullet tickets, vertical slices that each land green on their own, with blocking edges. Quizzes you on the breakdown, then publishes one GitHub issue per ticket, blockers first. |
+| `to-tickets` | automatic or typed | Drafts independently useful, verifiable, integrable vertical slices with dependencies. Confirms tracker mapping and writes before publication; factory mode returns local drafts for root approval, including additive parent updates, children and native relations. |
 | `tdd` | automatic | Red → green. What a good test is (behaviour through public interfaces), where tests go, mocking only at system boundaries, the anti-patterns. |
 | `codebase-design` | automatic | Shared vocabulary for deep modules: module, interface, depth, seam, adapter, leverage, locality. For designing or deepening an interface and choosing where a seam goes. |
 | `code-review` | automatic | Two-axis review of a branch since a fixed point: Standards (repo docs plus a Fowler smell baseline) and Spec (the originating issue), in parallel sub-agents, side by side. |
@@ -26,8 +26,10 @@ work matches; name one to force it.
 in `vendor.json`. `diagnosing-bugs` and `prototype` are verbatim upstream (only the HITL
 script path is made plugin-relative), so `python3 scripts/vendor-sync.py merge <name>` pulls
 new releases; `/retro` is adapted (GitHub instead of Azure DevOps, any language) and is ported by hand.
-`implement`, `tdd` and `codebase-design` are verbatim; `code-review`, `to-spec` and `to-tickets` use
-GitHub Issues through `gh` instead of pointing at upstream's tracker-setup skill.
+`implement`, `tdd` and `codebase-design` are verbatim; `code-review` and `to-spec` use
+GitHub Issues through `gh`. `to-tickets` supports the configured tracker and factory draft-only
+mode; slice size follows independently verifiable/integrable outcomes, not context windows.
+Its automatic invocation does not authorize external writes. `/implement` remains manual.
 
 The four `ponytail*` skills come from [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)
 (MIT, `LICENSE-ponytail`), tracked in `vendor.json`. Only the skills are taken, not the

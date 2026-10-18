@@ -3,7 +3,7 @@
   "name": "engineering",
   "displayName": "Engineering",
   "version": "0.2.2",
-  "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec and /to-tickets turn a plan into a spec issue and vertical-slice tickets; /implement works a spec or ticket test-first; /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit and /ponytail-debt report on a whole repo.",
+  "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec writes a spec issue; model-invocable to-tickets drafts verifiable/integrable slices for an approved tracker or factory publication; /implement works a spec or ticket test-first; /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit and /ponytail-debt report on a whole repo.",
   "author": {
     "name": "Grigorescu Nicolae",
     "email": "grigorescu.ncl@gmail.com"

@@ -1,290 +1,137 @@
-"""Pure logic for the factory bin/ commands: no network, no subprocess.
-
-Everything that decides something (which card runs next, what a `## Blocked by`
-section means, whether a card is a duplicate) lives here so it can be tested
-offline. The bin/ scripts only fetch from gh and print what these return.
-
-Ported from EricTechPro/super-board (MIT): super-board-deps.sh (parser),
-super-board-wave-plan.sh (planner), super-board-preflight.sh (pre-flight),
-super-board-pr-body.sh (block splice).
-"""
+"""Pure deliverable policy: exact evidence, effect risk and public marker blocks."""
 from __future__ import annotations
-
+import copy
 import re
 
-COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"]
-COLORS = {"Backlog": "GRAY", "Ready": "BLUE", "Building": "YELLOW", "QA": "ORANGE",
-          "Review": "PURPLE", "Blocked": "RED", "Done": "GREEN"}
-LABELS = {
-	"qa": ("0e8a16", "Test what exists; skips the Builder"),
-	"bug": ("d73a4a", "Something is broken; the Builder diagnoses first"),
-	"feature": ("1d76db", "New behaviour; the Builder implements test-first"),
-	"merge-ready": ("5319e7", "Reviewed by factory; waiting for a human merge"),
-}
-MERGE_READY = "merge-ready"
 PR_BLOCKS = ["status", "problem", "solution", "ac", "history", "visual", "risk"]
+REVISION_KEYS = ("headSha", "baseSha", "mergeBaseSha", "remoteHeadSha")
 
 
-# --- `## Blocked by` --------------------------------------------------------
-
-_HEAD = re.compile(r"^##[ \t]+Blocked by[ \t]*$")
-_ANY_HEAD = re.compile(r"^##[ \t]")
-_REF = re.compile(r"^[ \t]*-[ \t]*#([0-9]+)")
-_COMMENT = re.compile(r"^[ \t]*blocked-by:[ \t]*(.*)$", re.IGNORECASE)
-
-
-def _section(body: str) -> list[str] | None:
-	"""Lines after the LAST `## Blocked by` heading, up to the next `## ` heading.
-
-	The last one, because a ticket banner can quote the heading earlier in the body."""
-	lines = (body or "").split("\n")
-	heads = [i for i, line in enumerate(lines) if _HEAD.match(line)]
-	if not heads:
-		return None
-	tail = lines[heads[-1] + 1:]
-	for i, line in enumerate(tail):
-		if _ANY_HEAD.match(line):
-			return tail[:i]
-	return tail
+def validate_revision(revision):
+    if not isinstance(revision, dict) or set(revision) != set(REVISION_KEYS):
+        raise ValueError("Revision needs exact headSha/baseSha/mergeBaseSha/remoteHeadSha")
+    for key, value in revision.items():
+        if key == "remoteHeadSha" and value in (None, ''):
+            continue
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
+            raise ValueError("Full lowercase Git SHAs required")
+    return revision
 
 
-def parse_blockers(body: str, comments: list[str]) -> dict:
-	"""What blocks an issue: {parseable, blockers, human_gated, why}.
-
-	A `blocked-by:` line in a comment (the newest wins) overrides the body: the lane
-	that just parked the card knows why. `blocked-by: -` means only a person can move
-	it. Silence is not "None": a card with no section is not free."""
-	last = None
-	for text in comments:
-		for line in (text or "").split("\n"):
-			m = _COMMENT.match(line)
-			if m:
-				last = m.group(1)
-	if last is not None:
-		value = re.sub(r"[ \t]", "", last)
-		if value in ("", "-"):
-			return {"parseable": True, "blockers": [], "human_gated": True, "why": ""}
-		if re.fullmatch(r"[0-9]+(,[0-9]+)*", value):
-			return {"parseable": True, "blockers": [int(n) for n in value.split(",")],
-			        "human_gated": False, "why": ""}
-		return {"parseable": False, "blockers": [], "human_gated": False,
-		        "why": f'the `blocked-by:` line reads "{value}"; it must be issue numbers alone, or `-`'}
-
-	section = _section(body)
-	if section is None:
-		return {"parseable": False, "blockers": [], "human_gated": False,
-		        "why": "no `## Blocked by` section; silence is not the same as None"}
-	if not any(line.strip() for line in section):
-		return {"parseable": False, "blockers": [], "human_gated": False,
-		        "why": "`## Blocked by` is empty; write `- None.` if nothing blocks it"}
-	refs = [int(m.group(1)) for line in section if (m := _REF.match(line))]
-	# A bullet that says None while naming an issue: a planner reads no blocker, a human reads one.
-	if any(re.match(r"^[ \t]*-[ \t]*[Nn]one", line) and re.search(r"#[0-9]+", line) for line in section):
-		return {"parseable": False, "blockers": refs, "human_gated": False,
-		        "why": "the section says None and then names an issue"}
-	if refs:
-		return {"parseable": True, "blockers": refs, "human_gated": False, "why": ""}
-	if any(re.match(r"^[ \t]*-?[ \t]*[Nn]one", line) for line in section):
-		return {"parseable": True, "blockers": [], "human_gated": False, "why": ""}
-	return {"parseable": False, "blockers": [], "human_gated": False,
-	        "why": "`## Blocked by` has no `- #N` bullets and no `- None.`"}
+def normalize_risk(risk):
+    if not isinstance(risk, dict):
+        raise ValueError("Risk needs level and reasons")
+    reasons = risk.get("reasons", [risk["reason"]] if risk.get("reason") else [])
+    if not isinstance(reasons, list) or not reasons or any(not isinstance(x, str) or not x.strip() for x in reasons):
+        raise ValueError("Risk needs effect-based reasons")
+    level = risk.get("level")
+    if level not in ("low", "high", "unknown"):
+        raise ValueError("Invalid risk level")
+    # A line count never establishes low risk; unknown effects stay conservative.
+    effects = risk.get("effects", [])
+    if not isinstance(effects, list) or any(not isinstance(x, str) for x in effects):
+        raise ValueError("Risk effects must be strings")
+    if level == "low" and (not effects or set(effects) - {"documentation", "tests", "presentation"}):
+        level = "unknown"
+    return {"level": level, "reasons": reasons, "effects": effects}
 
 
-def dependency_graph(open_issues: list[dict]) -> dict[int, dict]:
-	"""{number: {blockers, open_blockers, parseable, human_gated, runnable, why}}.
-
-	`open_issues` is every OPEN issue: a blocker counts as cleared once it is not in
-	that set (closed or deleted)."""
-	open_numbers = {i["number"] for i in open_issues}
-	graph = {}
-	for issue in open_issues:
-		p = parse_blockers(issue.get("body") or "", issue.get("comments") or [])
-		still_open = [b for b in p["blockers"] if b in open_numbers]
-		graph[issue["number"]] = {**p, "open_blockers": still_open,
-		                          "runnable": p["parseable"] and not p["human_gated"] and not still_open}
-	return graph
+def required_checks(stage, risk):
+    risky = normalize_risk(risk)["level"] != "low"
+    return {
+        "build": ["build:standards", "build:spec"],
+        "qa": ["qa:baseline"] + (["qa:auditor"] if risky else []),
+        "review": ["review:standards", "review:spec"] + (["review:codeGrounder", "review:historian"] if risky else []),
+    }.get(stage, [])
 
 
-# --- wave plan ----------------------------------------------------------------
-
-def lane_of(status: str, labels: list[str]) -> str:
-	if status == "Review":
-		return "review"
-	if status == "QA" or "qa" in labels:
-		return "qa"
-	return "build"
-
-
-def plan_wave(items: list[dict], graph: dict[int, dict], max_workers: int = 0) -> dict:
-	"""What the next wave runs, and what the orchestrator tidies first.
-
-	items: board cards [{number, title, status, labels, pr_state}] (issues only).
-	cards     Review (not merge-ready) and QA first, then free Ready cards.
-	sweep     Blocked cards whose blockers all closed: back to Ready.
-	flag      Ready/Blocked cards whose dependency line cannot be read.
-	stranded  Building cards: no live worker between waves, so a run stopped mid-build.
-	merged    merge-ready Review cards whose PR merged: to Done.
-	A card the graph does not know (closed, or not fetched) is never free."""
-	cards, ready, sweep, flag, stranded, merged = [], [], [], [], [], []
-	for it in sorted(items, key=lambda i: i["number"]):
-		n, status, labels = it["number"], it.get("status") or "", [l.lower() for l in it.get("labels") or []]
-		dep = graph.get(n)
-		short = {"number": n, "title": it.get("title", "")}
-		if status == "Review":
-			if MERGE_READY in labels:
-				if it.get("pr_state") == "MERGED":
-					merged.append({**short, "pr": it.get("pr")})
-				continue
-			cards.append({**short, "status": status, "lane": "review", "labels": labels})
-		elif status == "QA":
-			cards.append({**short, "status": status, "lane": "qa", "labels": labels})
-		elif status == "Building":
-			stranded.append(short)
-		elif status == "Ready":
-			if dep is None:
-				continue
-			if not dep["parseable"]:
-				flag.append({**short, "why": dep["why"]})
-			elif dep["runnable"]:
-				ready.append({**short, "status": status, "lane": lane_of(status, labels), "labels": labels})
-		elif status == "Blocked" and dep is not None:
-			if not dep["parseable"]:
-				flag.append({**short, "why": dep["why"]})
-			elif dep["runnable"]:
-				sweep.append({**short, "cleared_by": dep["blockers"]})
-	# Downstream first: finish what is in flight before starting new work.
-	cards.sort(key=lambda c: (0 if c["lane"] == "review" else 1, c["number"]))
-	cards += ready
-	if max_workers > 0:
-		cards = cards[:max_workers]
-	return {"cards": cards, "sweep": sweep, "flag": flag, "stranded": stranded, "merged": merged}
+def validate_report(report):
+    if not isinstance(report, dict) or report.get("status") not in ("complete", "insufficient_data"):
+        raise ValueError("Report status must be complete or insufficient_data")
+    purpose = report.get("purpose")
+    if not isinstance(purpose, str) or purpose not in {"build:standards", "build:spec", "qa:baseline", "qa:auditor", "review:standards", "review:spec", "review:codeGrounder", "review:historian"}:
+        raise ValueError("Unknown report purpose")
+    if report.get("stage") != purpose.split(":")[0]:
+        raise ValueError("Report stage/purpose mismatch")
+    validate_revision(report.get("revision"))
+    if not isinstance(report.get("planDigest"), str) or not re.fullmatch(r"[0-9a-f]{64}", report["planDigest"]):
+        raise ValueError("Report needs exact planDigest")
+    if 'confidence' in report and (type(report['confidence']) not in (int, float) or not 0 <= report['confidence'] <= 100):
+        raise ValueError('Report confidence must be a number between 0 and 100')
+    findings = report.get("findings")
+    if not isinstance(findings, list):
+        raise ValueError("Report findings must be a list")
+    for finding in findings:
+        if (not isinstance(finding, dict) or finding.get("category") not in ("Code", "Verification", "Human", "Over-engineering")
+                or not isinstance(finding.get("detail"), str) or not finding["detail"].strip()
+                or type(finding.get("blocking")) is not bool):
+            raise ValueError("Invalid report finding")
+    return report
 
 
-# --- pre-flight ----------------------------------------------------------------
-
-_STOP = {"the", "and", "for", "with", "from", "into", "when", "that", "this", "add", "fix", "make",
-         "use", "should", "not", "are", "can", "new"}
-
-
-def _tokens(text: str) -> set[str]:
-	return {t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(t) > 2} - _STOP
-
-
-def similarity(a: str, b: str) -> float:
-	x, y = _tokens(a), _tokens(b)
-	if not x or not y:
-		return 0.0
-	return int(len(x & y) / len(x | y) * 100) / 100
-
-
-def closes(body: str, n: int) -> bool:
-	"""GitHub closing keywords only: a PR that merely mentions #N is not delivering it."""
-	return re.search(rf"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)[ :]+#{n}\b", body or "") is not None
-
-
-def closed_refs(body: str) -> list[int]:
-	return sorted({int(m) for m in re.findall(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[ :]+#([0-9]+)", body or "")})
+def report_passes(report, revision, plan_digest, purpose):
+    validate_report(report)
+    if report["revision"] != revision or report["planDigest"] != plan_digest or report["purpose"] != purpose:
+        return False
+    if 'confidence' in report and report['confidence'] < 70:
+        return False
+    if report["status"] != "complete" or any(f["blocking"] and f["category"] != "Over-engineering" for f in report["findings"]):
+        return False
+    if purpose in ("review:codeGrounder", "review:historian"):
+        confidence = report.get("confidence")
+        if type(confidence) not in (int, float) or not 70 <= confidence <= 100:
+            return False
+    if purpose == "qa:baseline":
+        commands = report.get("commands")
+        if not isinstance(commands, list) or not commands:
+            return False
+        if any(not isinstance(c, dict) or not isinstance(c.get("command"), str) or not c["command"].strip()
+               or type(c.get("exitCode")) is not int or c["exitCode"] != 0 for c in commands):
+            return False
+    return True
 
 
-def fingerprints(body: str) -> set[str]:
-	return set(re.findall(r"(?m)^[ \t]*fingerprint:[ \t]*([^\n]*[^ \t\n])", body or ""))
+def relevant_source(source):
+    """Compare requirement substance, not status or factory coordination metadata.
+
+    Providers supply typed requirement fields; human comments are relevant unless
+    explicitly excluded. Factory-owned coordination never invalidates its own plan.
+    """
+    if source is None:
+        return None
+    if not isinstance(source, dict):
+        raise ValueError("Source snapshot must be an object")
+    result = {k: copy.deepcopy(v) for k, v in source.items()
+              if k not in {"status", "state", "updatedAt", "revision", "comments", "coordination", "factory"}}
+    if "comments" in source:
+        comments = source['comments']
+        if not isinstance(comments, list):
+            raise ValueError('Comments must be a list')
+        result['comments'] = []
+        for comment in comments:
+            if not isinstance(comment, dict) or not isinstance(comment.get('body'), str):
+                raise ValueError('Comment needs a body')
+            body = comment['body']
+            if (comment.get('relevant') is False or comment.get('authorRole') == 'factory' or comment.get('factoryOwned')
+                    or re.search(r'<!-- factory:operation:[A-Za-z0-9_.-]+ -->|<p>factory-operation:[A-Za-z0-9_.-]+</p>', body)):
+                continue
+            result['comments'].append(body.strip())
+    if isinstance(result.get("body"), str):
+        result['body'] = re.sub(r'<!-- factory:coordination -->.*?<!-- /factory:coordination -->|<!-- factory:start -->.*?<!-- factory:end -->', '', result['body'], flags=re.S).strip()
+    return result
 
 
-def paths_in(body: str) -> list[str]:
-	return sorted(set(re.findall(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.[A-Za-z0-9]+", body or "")))
+def source_compatible(approved, current):
+    return relevant_source(approved) == relevant_source(current)
 
 
-def has_acceptance_criteria(body: str) -> bool:
-	lines = (body or "").split("\n")
-	heads = [i for i, line in enumerate(lines) if re.match(r"^##[ \t]+Acceptance Criteria", line)]
-	if not heads:
-		return False
-	for line in lines[heads[-1] + 1:]:
-		if re.match(r"^##[ \t]", line):
-			break
-		if re.match(r"^[ \t]*[-*][ \t]+\S", line):
-			return True
-	return False
+def validate_dependencies(dependencies):
+    if not isinstance(dependencies, list):
+        raise ValueError("Dependencies must be a list")
+    if any(not isinstance(d, dict) or d.get("integrated") is not True for d in dependencies):
+        raise ValueError("Prerequisite dependencies must be integrated before build")
+    return True
 
-
-def preflight(targets, merged, open_prs, closed, cards, files=None, threshold=0.6) -> dict:
-	"""Mechanical half of the Builder pre-flight. The agent makes the semantic call.
-
-	Verdicts: hold (done / in-progress / unclear), sequence (file overlap), proceed.
-	Two proceeding peers that touch the same files: the lower number goes first."""
-	out = []
-	for issue in targets:
-		n, title, body = issue["number"], issue.get("title", ""), issue.get("body") or ""
-		mine_fp = fingerprints(body)
-		mine = files if files is not None else paths_in(body)
-		# Its own branch is the card coming back (a rebuild), never its own duplicate.
-		others = [p for p in open_prs if not (p.get("headRefName") or "").startswith(f"issue-{n}-")]
-
-		done = [f"PR #{p['number']} merged and closes #{n}" for p in merged if closes(p.get("body"), n)]
-		done += [f"PR #{p['number']} merged with the same fingerprint" for p in merged
-		         if mine_fp and fingerprints(p.get("body")) & mine_fp]
-		done += [f'PR #{p["number"]} merged: "{p["title"]}"' for p in merged if similarity(p["title"], title) >= threshold]
-		done += [f'issue #{i["number"]} closed: "{i["title"]}"' for i in closed
-		         if i["number"] != n and i.get("stateReason") != "NOT_PLANNED"
-		         and (similarity(i["title"], title) >= threshold or (mine_fp and fingerprints(i.get("body")) & mine_fp))]
-
-		busy = [f"open PR #{p['number']} ({p.get('headRefName')}) already closes #{n}" for p in others if closes(p.get("body"), n)]
-		busy += [f'open PR #{p["number"]} covers it: "{p["title"]}"' for p in others
-		         if not closes(p.get("body"), n) and similarity(p["title"], title) >= threshold]
-		busy += [f'card #{c["number"]} in {c["status"]} covers it: "{c["title"]}"' for c in cards
-		         if c["number"] != n
-		         and (c.get("status") in ("Building", "QA", "Review") or (c.get("status") == "Ready" and c["number"] < n))
-		         and similarity(c.get("title", ""), title) >= threshold]
-
-		overlap = []
-		for p in others:
-			if closes(p.get("body"), n) or similarity(p["title"], title) >= threshold:
-				continue
-			hit = sorted(set(mine) & {f.get("path") for f in p.get("files") or []})
-			if hit:
-				overlap.append({"pr": p["number"], "issues": closed_refs(p.get("body")), "files": hit})
-
-		near = [{"ref": f"#{p['number']}", "kind": "merged-pr", "title": p["title"], "sim": similarity(p["title"], title)} for p in merged]
-		near += [{"ref": f"#{p['number']}", "kind": "open-pr", "title": p["title"], "sim": similarity(p["title"], title)} for p in others]
-		near += [{"ref": f"#{i['number']}", "kind": "closed-issue", "title": i["title"], "sim": similarity(i["title"], title)}
-		         for i in closed if i["number"] != n]
-		near += [{"ref": f"#{c['number']}", "kind": f"card:{c.get('status')}", "title": c.get("title", ""),
-		          "sim": similarity(c.get("title", ""), title)} for c in cards if c["number"] != n]
-		near = sorted((c for c in near if 0.25 <= c["sim"] < threshold), key=lambda c: -c["sim"])[:5]
-
-		row = {"number": n, "title": title, "candidates": near, "blocked_by": [], "conflict_with": [], "_files": mine}
-		if done:
-			row.update(verdict="hold", tag="done", reason="already delivered", evidence=done)
-		elif busy:
-			row.update(verdict="hold", tag="in-progress", reason="already being built elsewhere", evidence=busy)
-		elif not has_acceptance_criteria(body):
-			row.update(verdict="hold", tag="unclear", reason="no `## Acceptance Criteria` bullets",
-			           evidence=[f"issue #{n} body"])
-		elif overlap:
-			row.update(verdict="sequence", tag="overlap", reason="open PRs touch the same files; build after them",
-			           evidence=[f"open PR #{o['pr']} touches {', '.join(o['files'])}" for o in overlap],
-			           blocked_by=sorted({i for o in overlap for i in o["issues"]} - {n}),
-			           conflict_with=[o["pr"] for o in overlap])
-		else:
-			row.update(verdict="proceed", tag="clean", reason="no duplicate, no overlap", evidence=[])
-		out.append(row)
-
-	# Peer overlap: sequencing two peers against each other parks both forever.
-	going: list[dict] = []
-	for row in sorted(out, key=lambda r: r["number"]):
-		if row["verdict"] == "proceed":
-			first = next((g for g in going if set(g["_files"]) & set(row["_files"])), None)
-			if first:
-				shared = sorted(set(first["_files"]) & set(row["_files"]))
-				row.update(verdict="sequence", tag="overlap",
-				           reason="a lower-numbered card in this check touches the same files; build after it",
-				           evidence=[f"#{first['number']} touches {', '.join(shared)}"], blocked_by=[first["number"]])
-			else:
-				going.append(row)
-	return {str(r["number"]): {k: v for k, v in r.items() if k != "_files"} for r in out}
-
-
-# --- PR body blocks ----------------------------------------------------------
 
 def _span(name: str, text: str):
 	o, c = f"<!-- fb:{name} -->", f"<!-- /fb:{name} -->"
@@ -330,3 +177,75 @@ def splice(body: str, block: str, content: str, append: bool = False) -> str:
 		if s:
 			return body[:s[1]] + "\n\n" + new_block + body[s[1]:]
 	return (body.rstrip("\n") + "\n\n" if body.strip() else "") + new_block + "\n"
+
+
+def normalize_execution(execution=None):
+    """Executable user approval, never inferred from plan prose."""
+    if execution is None:
+        execution = {'commands': [], 'publication': {'trackerBacklink': False}}
+    if not isinstance(execution, dict) or set(execution) != {'commands', 'publication'}:
+        raise ValueError('Execution needs commands and publication')
+    publication = execution['publication']
+    if (not isinstance(publication, dict) or set(publication) != {'trackerBacklink'}
+            or type(publication['trackerBacklink']) is not bool):
+        raise ValueError('Publication needs explicit boolean trackerBacklink')
+    if not isinstance(execution['commands'], list):
+        raise ValueError('Commands must be a list')
+    from pathlib import PurePosixPath
+    for command in execution['commands']:
+        if not isinstance(command, dict) or set(command) != {'argv', 'cwd', 'timeout'}:
+            raise ValueError('Command needs argv, relative cwd and timeout')
+        argv, cwd, timeout = command['argv'], command['cwd'], command['timeout']
+        if not isinstance(argv, list) or not argv or any(not isinstance(a, str) or '\0' in a for a in argv) or not argv[0]:
+            raise ValueError('Command argv must be nonempty strings without NUL')
+        if not isinstance(cwd, str) or not cwd or PurePosixPath(cwd).is_absolute() or '..' in PurePosixPath(cwd).parts or '\0' in cwd:
+            raise ValueError('Command cwd must stay within the worktree')
+        if type(timeout) not in (int, float) or not 0 < timeout <= 86400:
+            raise ValueError('Command timeout must be positive and bounded to one day')
+    return copy.deepcopy(execution)
+
+
+def execution_digest(execution):
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps(normalize_execution(execution), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def decide(stage, reports):
+    """No caller supplied verdict: Human > Code > Verification, then evidence."""
+    blocking = {f['category'] for r in reports for f in r['findings'] if f['blocking']}
+    if 'Human' in blocking:
+        return dict(outcome='blocked', origin=stage, target=stage, reason='Human decision required')
+    if any(r['status'] != 'complete' or ('confidence' in r and
+           (type(r['confidence']) not in (int, float) or not 70 <= r['confidence'] <= 100)) or
+           (r['purpose'] in ('review:codeGrounder', 'review:historian') and 'confidence' not in r)
+           for r in reports):
+        return dict(outcome='blocked', origin=stage, target=stage, reason='Insufficient evidence or confidence')
+    if 'Code' in blocking:
+        return dict(outcome='remediate', origin=stage, target='build', reason='Code findings')
+    if 'Verification' in blocking:
+        return dict(outcome='remediate', origin=stage, target='build' if stage == 'build' else 'qa', reason='Verification findings')
+    return dict(outcome='pass', origin=stage, target={'build': 'qa', 'qa': 'review', 'review': 'publish'}[stage], reason='Required checks passed')
+
+
+def recognized_remote(state, remote_head):
+    """Initial capture or our confirmed push, never an unknown remote advance."""
+    revision = state.get('revision') or {}
+    initial = state.get('initialRemoteHeadSha', revision.get('remoteHeadSha')) or ''
+    remote_head = remote_head or ''
+    if remote_head == initial:
+        return True
+    for operation in state.get('operations', {}).values():
+        if operation.get('kind') != 'push' or operation.get('status') != 'complete':
+            continue
+        request, result = operation.get('request', {}), operation.get('result', {})
+        if (request.get('branch') != state.get('branch') or request.get('head') != remote_head
+                or result.get('remoteHeadSha') != remote_head):
+            continue
+        if 'planDigest' in operation and operation['planDigest'] != state.get('planDigest'):
+            continue
+        capture = operation.get('revision')
+        if capture and (capture.get('headSha') != remote_head or (capture.get('remoteHeadSha') or '') != initial):
+            continue
+        return True
+    return False

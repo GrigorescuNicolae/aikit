@@ -29,8 +29,10 @@ for the overview.
 
 - **Typed** — you type the slash command. Almost everything here. It will not fire on its own.
 - **Automatic** — `grilling`, `diagnosing-bugs`, `prototype`, `tdd`, `codebase-design`, `code-review`,
-  `ponytail`, `ponytail-review`, `verification-before-completion`. They engage on their own
-  when the work matches. You *can* still name one to force it.
+  `ponytail`, `ponytail-review`, `verification-before-completion`, `to-tickets`, `humanizer`. They engage on their own
+  when the work matches. You *can* still name one to force it. Automatic drafting/editing
+  never authorizes tracker writes or publication. Factory lanes are automatic only for
+  root-assigned Build/QA preparation or checks-workflow Review roles, not ad-hoc activation.
 
 ---
 
@@ -53,7 +55,7 @@ for the overview.
 | A decision only someone else can answer — send them a questionnaire | `/to-questionnaire` | productivity |
 | Unsure whether a state model feels right, or what a UI should look like — build a throwaway to find out | `prototype` *(automatic)* | engineering |
 | The plan is settled in conversation — write it up as a spec issue | `/to-spec` | engineering |
-| A plan or spec is too big for one go — split it into vertical-slice tickets with blockers | `/to-tickets` | engineering |
+| Split a plan into independently useful/integrable slices with blockers; approve mapping and writes, or return factory drafts | `to-tickets` *(automatic or typed)* | engineering |
 
 ## Writing code
 
@@ -73,7 +75,7 @@ for the overview.
 
 | Situation | Skill | Plugin |
 |---|---|---|
-| A board of ready issues: build, test and review them unattended, leave PRs for me to merge | `/factory` | factory |
+| Select one GitHub/ADO item or idea, approve spec/approach and optional split, then Build → QA → Review to a final PR; resume/status/stop | `/factory` *(typed)* | factory |
 | The lanes the factory runs; not for direct use | `factory-build` · `factory-qa` · `factory-review` *(automatic)* | factory |
 
 ## Explaining with a diagram
@@ -91,7 +93,7 @@ understanding something *now*; `/mermaid` and `/d2` produce a diagram that is ke
 | Situation | Skill | Plugin |
 |---|---|---|
 | Prose reads as AI-generated — em dashes, emoji, bold everywhere | `/unslop` | productivity |
-| Same goal, deeper pass: rewrite AI-sounding prose by pattern, strongest tells first, without adding or dropping facts | `/humanizer` | productivity |
+| Rewrite AI-sounding prose by pattern without adding/dropping facts; embedded item/PR cleanup never grants write approval | `humanizer` *(automatic or typed)* | productivity |
 
 `/unslop` is a wording pass, not a review: it rewrites prose in place and verifies
 that tables, tags and code came out unchanged. It is English-first — on other

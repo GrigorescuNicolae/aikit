@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""JSON deliverable lifecycle. Resume/refresh read remotes; external/publish are guarded writes."""
+from __future__ import annotations
+import argparse
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from factory_store import FactoryStore, StoreError
+from factory_providers import ProviderError
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise StoreError(message)
+
+
+def main(argv=None):
+    parser = Parser(description=__doc__, epilog='Payloads: create --json \'{"id":"demo","plan":"# Plan"}\'; '
+                    'approve ID --generation N --json \'{"planDigest":"SHA256"}\'; '
+                    'report ID --generation N --file report.json. init needs confirmed version-2 tracker/code_host/base config.')
+    parser.add_argument('--repo', required=True)
+    parser.add_argument('command', choices=['init', 'config', 'create', 'show', 'list', 'approve',
+                                          'checkpoint', 'report', 'advance', 'retry', 'resume', 'stop',
+                                          'claim', 'release', 'halt', 'operation', 'replan', 'validate-publish',
+                                          'requirement', 'types', 'external', 'publish', 'refresh', 'start', 'pin', 'conclude', 'baseline'])
+    parser.add_argument('id', nargs='?')
+    parser.add_argument('--generation', type=int)
+    parser.add_argument('--owner')
+    payload = parser.add_mutually_exclusive_group()
+    payload.add_argument('--json')
+    payload.add_argument('--file')
+    try:
+        args = parser.parse_args(argv)
+        data = json.loads(Path(args.file).read_text(encoding='utf-8') if args.file else args.json or '{}')
+        if not isinstance(data, dict):
+            raise StoreError('Payload must be a JSON object')
+        store = FactoryStore(args.repo, owner=args.owner)
+        command = args.command
+        if command == 'init':
+            result = store.init(data)
+        elif command == 'config':
+            result = store.config()
+        elif command == 'create':
+            if args.id:
+                data['id'] = args.id
+            result = store.create(data)
+        elif command == 'list':
+            result = store.list()
+        elif command in ('requirement', 'types'):
+            from factory_external import dispatch
+            result = dispatch(store, command, args.id, args.generation, data)
+        else:
+            if not args.id:
+                raise StoreError('Deliverable id required')
+            if command == 'show':
+                result = store.read(args.id)
+            elif command == 'stop':
+                result = store.stop(args.id)
+            elif command == 'validate-publish':
+                result = store.validate_publish(args.id)
+            else:
+                if args.generation is None:
+                    raise StoreError('--generation required for every state mutation')
+                if command in ('external', 'publish', 'refresh', 'resume'):
+                    from factory_external import dispatch
+                    result = dispatch(store, 'refresh' if command == 'resume' else command,
+                                      args.id, args.generation, data)
+                else:
+                    method = getattr(store, command)
+                    if command in ('advance', 'claim', 'release'):
+                        result = method(args.id, args.generation)
+                    else:
+                        result = method(args.id, args.generation, data)
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return 0
+    except (StoreError, ProviderError, OSError, ValueError) as exc:
+        print(json.dumps({'error': str(exc)}, ensure_ascii=False))
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

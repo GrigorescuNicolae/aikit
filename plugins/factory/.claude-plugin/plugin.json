@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "factory",
   "displayName": "Factory",
-  "version": "0.1.3",
-  "description": "Personal build → QA → review pipeline over a GitHub Project board. /factory run takes Ready cards through test-first building, QA with evidence and an independent review with an adversarial truth-check, and leaves each as a PR ready for you to merge. It never merges.",
+  "version": "0.3.0",
+  "description": "One GitHub/ADO item or idea: approve plan, verification commands and publication policy; root-driven CLI lifecycle with Build/QA preparation, independent stage checks and one final PR. Durable recovery/status/stop; no boards, tracker status changes or automatic merge.",
   "author": {
     "name": "Grigorescu Nicolae",
     "email": "grigorescu.ncl@gmail.com"
@@ -13,8 +13,8 @@
   "keywords": [
     "factory",
     "pipeline",
-    "kanban",
-    "github-projects",
+    "github",
+    "azure-devops",
     "tdd",
     "review",
     "workflow"

@@ -17,7 +17,11 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/communication-style` | Applies the personal CD communication profile: conclusion first, evidence, recommendations and an eight-line default limit. Explicit activation for the current conversation; no automatic loading or config changes. |
 | `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
 
-> Every skill here except `grilling` is user-invocable only (`disable-model-invocation: true`) — type them to start. The `grilling` skill behind `/grill-me` is model-invocable, so Claude may also offer it when you ask to have your thinking stress-tested.
+> `grilling` and `humanizer` are model-invocable; all other skills here are typed
+(`disable-model-invocation: true`). The `grilling` skill behind `/grill-me` can engage when
+you ask to stress-test your thinking. `humanizer` can clean up prose inside another task;
+this never authorizes external writes. Factory uses it for public item/PR text, not code
+or internal verification reports.
 
 ## `/teach`
 
@@ -47,7 +51,7 @@ The pedagogy targets **storage strength** (long-term retention) over **fluency**
 /grill-me        # then describe the plan you want torn apart
 ```
 
-Claude treats your plan as a **design tree** and asks the whole *frontier* — every decision whose prerequisites are already settled — in one numbered round, each question carrying its recommended answer. You answer, the frontier moves outward, next round. Done when the frontier is empty.
+Claude treats your plan as a **design tree** and asks the whole *frontier* — every decision whose prerequisites are already settled — through AskUserQuestion, with the recommended option first. Frontiers larger than four questions use multiple calls within the same round. You answer, the frontier moves outward, next round. Done when the frontier is empty.
 
 Facts are Claude's job, decisions are yours: anything discoverable from the filesystem or tools gets dispatched to a sub-agent instead of being asked of you.
 
@@ -94,7 +98,8 @@ productivity/
 ## Credits
 
 `/humanizer` is vendored from [blader/humanizer](https://github.com/blader/humanizer), MIT — see
-[LICENSE-humanizer](LICENSE-humanizer). Verbatim except `disable-model-invocation: true`. It overlaps
+[LICENSE-humanizer](LICENSE-humanizer). Locally adapted with an explicit approval boundary
+for external writes and factory embedded prose use. Model-invocable. It overlaps
 `/unslop` on purpose while the two are compared; keep one once that is settled.
 
 
@@ -108,4 +113,6 @@ Changes made when packaging them as a plugin:
 - **`teach` — linked `GLOSSARY-FORMAT.md`.** Upstream ships the file but no longer links it from `SKILL.md`, so the glossary format was never reachable. The Reference Documents section now points at it.
 - **`grill-me` — namespaced skill reference.** Upstream says `Call the Skill tool with "grilling"`. Plugin skills are addressed as `plugin:skill`, so it now calls `productivity:grilling`, with the bare name as a fallback.
 
-`grilling` and `to-questionnaire` are otherwise verbatim.
+- **`grilling` — structured questions.** Uses AskUserQuestion instead of formatted chat questions, with the recommended option first; preserves frontier-based rounds.
+
+`to-questionnaire` is otherwise verbatim.

@@ -1,22 +1,21 @@
 # Independent QA test-gap audit
 
-ONE read-only workflow worker. Do not spawn agents, edit tests/code, mutate GitHub or read
-Builder's report/summary. Inputs are the issue acceptance criteria, pinned range/worktree
-and changed-file list. Return a ledger and exact witnesses in the workflow findings, with
-head/base/merge-base SHAs, `status` and `findings`.
+One read-only workflow checker; no agents, edits, external writes or Builder narrative.
+Inputs: approved criteria/digest, exact full head/base/merge-base, worktree and changed files.
+Form independent conclusions first. Return the workflow report schema for this role/range.
 
-1. **Ledger:** each criterion maps to an asserting file:line at unit/integration/e2e, or
-   `none`. Running code without asserting the criterion is `none`.
-2. **Edge cases:** each changed input/branch: limit−1/limit/limit+1; zero/null/empty;
-   money/date rounding, timezone/month end; Unicode/long input; zero/one/many; logged out
-   or another user's ID; every error path; double-submit; UI loading/empty/error/disabled;
-   accessibility role/name/focus. Mark pinned (file:line), gap (exact witness) or n/a.
-3. **Test the tests:** flag assertions on their own mocks, expected values recomputed with
-   the implementation, or tests unable to fail.
-4. **Rank:** High = criterion without a test or auth/money/security/data-loss gap. Medium =
-   partly covered branch or missing loading/empty/error. Low = cosmetic. Return High as
-   category Verification with blocking true; include rank and witness in detail. Medium
-   and Low are nonblocking findings, not silently omitted.
+1. Ledger: each criterion → asserting file:line and unit/integration/e2e level, or none.
+   Merely executing the path is not an assertion.
+2. Probe changed inputs/branches: limit−1/limit/limit+1, zero/null/empty, Unicode/long input,
+   zero/one/many, money/date rounding and timezone boundaries, other user's ID/logged out,
+   error paths, retries/double-submit, concurrency, UI loading/empty/error/disabled and
+   accessibility role/name/focus. Mark pinned, exact missing witness, or justified n/a.
+3. Test the tests: own-mock assertions, expected values recomputed with implementation,
+   tests unable to fail and unverified assumptions about dependencies.
+4. High = untested criterion or auth/money/security/data-loss gap: blocking Verification.
+   Medium = partial branches or missing loading/empty/error; Low = cosmetic. Record both
+   as nonblocking, never omit them. Scope/approval needs are Human, not a test-writing task.
 
-An unavailable input/range is insufficient_data, never an empty clean report. The QA
-finalizer owns red-first tests for High gaps, verification and Pass/Fail routing.
+Unavailable range/inputs or uncertain coverage returns insufficient_data, never an empty
+clean report. QA fixes verification gaps red-first; product fixes route to Build. Any QA
+commit invalidates affected evidence and requires a fresh checkpoint before advancement.

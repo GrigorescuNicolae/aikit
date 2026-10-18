@@ -1,64 +1,92 @@
-# /factory run
+# Execute or resume one deliverable
 
-The run loop. Runs in this session; every wave is a background workflow. Run is also resume:
-the board holds the state, so a new run picks up where a stopped one left off.
+The interactive root owns this loop. Invoke the bundled `bin/factory` directly through
+Bash for every deterministic operation. No control agents, publisher agent, finalize
+agent or Review preparer. Use Agent only for Build/QA preparation; the checks workflow
+launches independent read-only leaf checks. Never write lane code in the root.
 
-Flags: `--low` / `--high` pick the model tier (else the config's `model_tier`).
+## Claim and recover
 
-## Preconditions
+1. Read `config`, then `show ID` (or `list` to select one). Use the main checkout as `repo`.
+   If already `done`, report the existing PR and return without launching any work.
+2. Generate a session-specific owner token. `claim ID --generation N --owner TOKEN` uses
+   the latest state generation. An ambiguous/live owner blocks takeover; never remove its
+   lock by age. Keep the same owner for every claimed mutation, including publication.
+3. In a try/finally lifecycle, call `resume ID` with the latest generation and
+   `{acknowledgeStop:true}` only for an explicit user start/resume. Routine refresh does
+   not acknowledge stop. Validate approval of both plan and execution contract, requirement
+   snapshot, integrated dependencies, registered worktree/branch and publication ledger.
+   Relevant drift needs reapproval/reverification; tracker status alone is not spec drift.
+4. Call `start ID` for an unstarted approved deliverable. Default branch is `factory/ID`,
+   worktree `<main-checkout>/.claude/factory/worktrees/ID`; optional explicit branch/worktree
+   must be confirmed. The CLI creates them, never the worker. A completed start is
+   idempotent; partial or ambiguous resources require reconciliation, never reset/adoption.
+5. Resume may preserve dirty edits or a new unpinned commit in the same owned registered
+   tree, invalidate old proofs and route to Build recovery. Launch Build to finish that
+   work without demanding an artificial WIP commit. Changed identity, conflicts, unfinished
+   Git operations or ambiguous edit provenance require a human decision. Pin/checks/publish
+   still require a clean exact revision. Preserve unrelated dirty main-checkout files.
 
-Stop with the reason when any fails:
+Use each command's returned state and generation as authoritative. On failure, reload
+`show ID` before persisting a blocker or releasing: a failed operation may have advanced
+state. Never blindly retry a stale-generation mutation or replay cached workflow output.
 
-1. Config exists (`/factory onboard` first).
-2. The Workflow tool is available (Dynamic workflows on in `/config`).
-3. `git status --porcelain` is empty in the main checkout.
-4. **Lock**: `mkdir .claude/factory/run.lock` must succeed, then write the start time into
-   `.claude/factory/run.lock/started`. If it already exists, another run is going, or one
-   crashed: show its start time and ask whether to take it over. Never run two at once.
+## Stage loop
 
-## The loop
+At every boundary inspect persisted stage/status/stop request. Stop or a known Human gate
+means no further launches. Continue an approved run without another interview at each step.
+Build/QA return actual diff risk as `{level,reasons,effects}`. Before pin, root persists that
+assessment through CLI `checkpoint` metadata `{risk}` (and kind/complexity only if allowed),
+preserving other metadata and never supplying guessed SHAs. Then `pin` computes revision.
+Normalize/validate through CLI; approved low risk must not waive audits after changed auth
+or other sensitive effects. Established high risk can be lowered only by explicit replan.
 
-Repeat until a step says stop.
+1. **Build:** launch one Agent loading `factory:factory-build` with the approved plan,
+   current state, assigned worktree and unresolved findings. It returns local preparation
+   evidence; it cannot certify independent checks or mutate lifecycle state. After a clean
+   authorized local checkpoint, root calls `pin ID` (optional `{restartBuild:true}` when
+   invalidating later-stage proofs for substantive product changes). The CLI computes SHAs.
+2. **QA:** launch one Agent loading `factory:factory-qa` to map criteria, add gap tests
+   red-first and collect non-scriptable evidence. Product defects return to Build. Root
+   calls `pin ID`, then `baseline ID` with no payload. The CLI runs the exact approved
+   execution commands; do not supply a fabricated baseline report or inferred exit codes.
+   A dirty/test-generated tracked change requires a new checkpoint and fresh checks.
+3. **Review:** no preparation Agent or edits. Use the current clean pinned state directly.
+4. For the current stage launch a fresh `workflows/factory-deliverable.js` with
+   `{repo,deliverableId,stage,checkpoint:<full current validated state>,tier?}`. No `cliPath`
+   or owner input. Build runs Standards + Spec; QA runs only the risk-required auditor
+   (baseline is already in state); Review runs Standards + Spec and risk-required truth
+   checks. Keep full returned bundles in local files and only summaries/paths in context.
+5. Call `conclude ID` directly with `{stage,planDigest,revision,reports:[<full independent
+   reports>]}` from that workflow's actual output. Do not send report paths in place of
+   reports, inject a verdict, synthesize missing checks or replace findings with self-review.
+   The store composes QA baseline from persistent runner evidence. Use the latest generation.
+6. Route the **persisted `conclude.decision.outcome`**, never a worker's proposed verdict:
+   - `pass`: use the advanced persisted stage and continue; no finalize Agent or second
+     `advance`. After Review, proceed to publication.
+   - `blocked`: stop launches, present blocker/evidence/recommendation and obtain the
+     required human decision. Reapprove changed plan/execution before resuming.
+   - `remediate`: follow the persisted target and originating-stage retry debit. Code goes
+     to Build; Verification from Build stays Build, other Verification goes to QA. Send
+     actual findings to that preparation worker; no reviewer fixes its own findings.
+     Pin the resulting revision and run the required fresh stage checks again.
 
-1. **Plan**: `factory-plan`. It returns `cards`, `sweep`, `flag`, `stranded`, `merged`.
-2. **Tidy** before launching (these cards join the next wave, not this one):
-   - `merged`: `factory-board move N Done`; `gh issue close N` if still open (the PR usually closed it).
-   - `sweep`: `factory-board move N Ready`; comment
-     `[orchestrator] [report] ↩️ back to Ready · blockers closed` with `Did: #<cleared_by> closed`.
-   - `flag`: comment once (skip if your last comment already says it):
-     `[orchestrator] [question] ⚠️ cannot read Blocked by` with the `why`, asking for
-     `- #N — why` bullets or `- None.`. Leave the card where it is.
-   - `stranded` (a Building card with no live worker: a run stopped mid-build): find the branch
-     (`git ls-remote --heads origin 'issue-N-*'`). If `.claude/worktrees/issue-N-build` exists,
-     `git worktree remove` it without `--force`; if that fails (dirty, locked), keep it, leave
-     the card, and report the path. Otherwise `factory-board move N Ready` and comment
-     `[orchestrator] [report] ↩️ back to Ready · stopped mid-build`, branch kept.
-3. **Done?** If `cards` is empty: report the final state (see Report) and stop.
-4. **Launch**: Workflow tool, name `factory:factory-wave`, args
-   `{ configPath: "<absolute path to config.json>", cards: <plan.cards>, tier: "<low|medium|high>" }`.
-   It runs in the background; stay responsive. If a lane agent stalls on a permission prompt,
-   tell the user which command to allow.
-5. **Reconcile** when it finishes: use the workflow result to report the wave and plan the
-   next one. The board, issue and PR hold the durable state. Never write a local run journal
-   or duplicate lane reports in the main checkout. QA evidence belongs on the issue branch.
-6. **Report** one short block per wave:
-   ```
-   Wave 2 · 4 cards → 2 ready for you · 1 bounced · 1 blocked
-     ✅ #12 PR #31 ready to merge
-     🛑 #15 Blocked 🔐 missing STRIPE_TEST_KEY
-   Next: wave 3 (2 cards)
-   ```
-   Cards that need the user get a line each. Bounced cards are a count.
-7. **Halt** with a report when 3 waves in a row moved no card forward (every result `bounced`
-   or `failed`), or the user says stop. Otherwise go to 1.
+Human > Code > Verification. Missing/malformed/stale bundles fail closed without partial
+acceptance; insufficient data or truth confidence below 70 blocks for evidence, not an
+automatic code retry. Maximum two persisted remediation rounds per originating stage
+across resume; never call `retry` again to double-debit a `conclude` decision. Reuse only
+accepted exact plan/revision/stage/purpose evidence, preserving reviewer independence.
 
-## Report at the end
+## Publish and release
 
-Columns with counts, every `merge-ready` PR link (your merge queue), and every Blocked card
-with its owner. Then remove the lock (`rm -r .claude/factory/run.lock`). Do not create or
-offer to commit a run journal; results already live on the issue and PR.
+After Review pass, follow `${CLAUDE_PLUGIN_ROOT}/references/publication.md`. Root applies
+`productivity:humanizer` to public title/body, then directly calls `publish ID` with
+`{title,body}` and current owner/generation. This command already advances to `done`;
+never call a second `advance`. Textual item reference is allowed; tracker comments/native
+backlinks require the explicitly approved publication policy, default off.
 
-## What this session never does
-
-Build, test, review or fix product code; merge a PR; edit the factory plugin. A lane that
-fails is retried next wave from wherever its card landed.
+In finally, on success **or failure**, reload `show ID`, then `release ID` using the same
+owner and latest generation if still owned by this session. Preserve reports, dirty work
+and operation ledger. Do not steal/release another owner or hide a release error. Report
+ID, stage/status, verified head, local evidence paths and PR URL or blocker/next decision.
+Unknown external outcomes require read-back reconciliation, never blind write replay.

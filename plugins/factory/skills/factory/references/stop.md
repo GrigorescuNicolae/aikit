@@ -1,21 +1,18 @@
-# /factory stop
+# Durable stop, preserve work
 
-Bring a run to rest so the next `/factory run` resumes cleanly.
+Select the local deliverable explicitly (AskUserQuestion if ambiguous). Submit a durable
+stop request through the JSON CLI stop lifecycle with `--repo PATH`, even while the runner
+holds its lock. The runner observes it between operations and stops launching more work.
+Do not claim immediate cancellation or assume an in-flight external write did not happen.
 
-1. Stop the running wave: TaskStop on the `factory:factory-wave` run (or `x` on it in
-   `/workflows`). Agents stop at their next step, not instantly; wait until none is left.
-2. For each card in Building, QA or Review that was in that wave, post once on the issue:
-   ```
-   [orchestrator] [report] 🛑 stopped · <lane> lane
-   Did: run stopped by the user
-   ✅ Done: branch and PR kept
-   Next: the next /factory run
-   ```
-   Skip Review cards already labelled `merge-ready`.
-3. Leave the cards where they are. A card left in Building comes back to Ready on the next
-   run (`stranded`); QA and Review cards continue in their lane.
-4. Leave worktrees with work in them. Remove clean ones: `git worktree remove <path>` without `--force`.
-5. Remove the lock: `rm -r .claude/factory/run.lock`.
-6. Report what was in flight and that `/factory run` resumes.
+Wait for the root loop's acknowledged pause where possible. Baseline stop prevents later
+commands from launching; do not assume immediate termination or rollback of the active
+process. Interrupted/timeout/stop results cannot produce a green baseline. Root reloads
+state and releases its owner with the latest generation even on failure. Preserve branch, worktree,
+uncommitted files, local checkpoints/reports and publication ledger. Do not reset, delete
+worktrees, remove another owner's lock or post tracker status/comments. If emergency task
+cancellation is requested, record that operation outcomes may need reconciliation.
 
-No run going (no lock, no running workflow): say so and stop.
+Report what stopped, what remains in flight/uncertain, preserved paths and the explicit
+`/factory resume` next step. Resume validates approval, requirement and Git state; it does
+not mistake dirty files for the last verified revision or reset remediation budgets.
