@@ -132,6 +132,92 @@ class ExternalTests(unittest.TestCase):
         self.assertEqual([op['kind'] for op in store.operations if op['status'] == 'complete'], ['push', 'pr', 'publish'])
         self.assertEqual(store.operations[-1]['result']['prHeadSha'], 'a' * 40)
 
+    def test_native_link_is_preflighted_and_persisted_without_tracker_comments(self):
+        from factory_providers import Provider as RealProvider
+        store = MemoryStore()
+        source = {'provider': 'github', 'id': 8, 'url': 'https://github.com/owner/repo/issues/8'}
+        store.state['source'] = source
+        publication = {'trackerBacklink': False, 'githubIssueLink': True}
+        store.state['execution']['publication'] = publication
+        digest = hashlib.sha256(json.dumps(store.state['execution'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        store.state.update(executionDigest=digest, approvalExecutionDigest=digest)
+        target = {'provider': 'github', 'repository': 'owner/repo', 'id': 8,
+                  'url': source['url'], 'closing': 'Closes #8'}
+        live = {'provider': 'github', 'id': 3, 'url': 'https://github.com/owner/repo/pull/3', 'state': 'open',
+                'head': 'a' * 40, 'base': 'main', 'draft': False,
+                'body': '<!-- factory:start -->\nCloses #8\n\nSummary\n<!-- factory:end -->'}
+        calls = []
+        with patch('factory_external.Provider') as provider, patch('factory_external._verify_origin'), \
+                patch('factory_external._verify_remote_base'), patch('factory_external._remote_head', side_effect=['', 'a' * 40, 'a' * 40, 'a' * 40]), \
+                patch('factory_external._git', side_effect=lambda *args, **kw: calls.append('push')):
+            provider.return_value.github_issue_link.side_effect = lambda value: (calls.append('native-preflight') or target)
+            provider.return_value.verify_github_issue_link.side_effect = RealProvider(store.config()).verify_github_issue_link
+            provider.return_value.find_pull_request.return_value = None
+            provider.return_value.create_pull_request.return_value = live
+            provider.return_value.read_pull_request.return_value = live
+            result = dispatch(store, 'publish', 'demo', 1, {'title': 'PR', 'body': 'Summary'})
+            self.assertEqual(result['stage'], 'done')
+            self.assertEqual(calls[:2], ['native-preflight', 'push'])
+            provider.return_value.create_pull_request.assert_called_once_with(
+                'factory-demo', 'PR', 'Summary', 'a' * 40, 'publish-' + 'a' * 40 + '-pr', item=source, github_issue_link=True)
+            provider.return_value.link_pull_request_item.assert_not_called()
+            provider.return_value.verify_github_issue_link.assert_called_with(live, target)
+        pr_request = next(op['request'] for op in store.operations if op['kind'] == 'pr' and op['status'] == 'pending')
+        self.assertEqual(pr_request['publication'], publication)
+        self.assertEqual(pr_request['githubIssue'], target)
+
+    def test_native_link_reconciliation_and_cached_results_require_live_managed_closure(self):
+        from factory_providers import Provider as RealProvider, ProviderError
+        for status in ('complete', 'uncertain'):
+            with self.subTest(status=status):
+                store = MemoryStore()
+                head, prefix = 'a' * 40, 'publish-' + 'a' * 40
+                source = {'provider': 'github', 'id': 8, 'url': 'https://github.com/owner/repo/issues/8'}
+                publication = {'trackerBacklink': False, 'githubIssueLink': True}
+                store.state['source'] = source
+                store.state['execution']['publication'] = publication
+                digest = hashlib.sha256(json.dumps(store.state['execution'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+                store.state.update(executionDigest=digest, approvalExecutionDigest=digest)
+                target = {'provider': 'github', 'repository': 'owner/repo', 'id': 8, 'url': source['url'], 'closing': 'Closes #8'}
+                request = {'branch': 'factory-demo', 'head': head}
+                marker = '<!-- factory:operation:' + prefix + '-pr -->'
+                live = {'provider': 'github', 'id': 3, 'state': 'open', 'head': head, 'base': 'main', 'draft': False,
+                        'body': '<!-- factory:start -->\nSummary\n' + marker + '\n<!-- factory:end -->'}
+                store.state['operations'][prefix + '-push'] = {'kind': 'push', 'status': 'complete',
+                    'request': request, 'result': {'remoteHeadSha': head}}
+                store.state['operations'][prefix + '-pr'] = {'kind': 'pr', 'status': status,
+                    'request': {**request, 'planDigest': 'd' * 64, 'executionDigest': digest,
+                                'publication': publication, 'githubIssue': target, 'title': 'PR', 'body': 'Summary', 'item': source},
+                    'result': {**live, 'body': live['body'].replace('Summary', 'Closes #8')}}
+                with patch('factory_external.Provider') as provider, patch('factory_external._verify_origin'), \
+                        patch('factory_external._verify_remote_base'), patch('factory_external._remote_head', return_value=head), \
+                        patch('factory_external._git') as git:
+                    provider.return_value.github_issue_link.return_value = target
+                    provider.return_value.find_pull_request.return_value = live
+                    provider.return_value.read_pull_request.return_value = live
+                    provider.return_value.verify_github_issue_link.side_effect = RealProvider(store.config()).verify_github_issue_link
+                    with self.assertRaises(ProviderError):
+                        dispatch(store, 'publish', 'demo', 1, {'title': 'PR', 'body': 'Summary'})
+                    provider.return_value.create_pull_request.assert_not_called()
+                    provider.return_value.update_pull_request.assert_not_called()
+                    git.assert_not_called()
+                self.assertEqual(store.state['stage'], 'publish')
+                self.assertEqual(store.state['operations'][prefix + '-pr']['status'], status)
+                self.assertNotIn(prefix, store.state['operations'])
+
+    def test_native_link_invalid_source_or_target_prevents_push(self):
+        store = MemoryStore()
+        store.state['execution']['publication']['githubIssueLink'] = True
+        digest = hashlib.sha256(json.dumps(store.state['execution'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        store.state.update(executionDigest=digest, approvalExecutionDigest=digest)
+        with patch('factory_external.Provider') as provider, patch('factory_external._git') as git:
+            provider.return_value.github_issue_link.side_effect = ValueError('Native link requires default target and valid source')
+            with self.assertRaisesRegex(ValueError, 'Native link requires'):
+                dispatch(store, 'publish', 'demo', 1, {'title': 'PR', 'body': 'Summary'})
+            git.assert_not_called()
+            provider.return_value.create_pull_request.assert_not_called()
+        self.assertEqual(store.operations, [])
+
     def test_publication_pushes_and_reconciles_exact_64_character_head(self):
         store = MemoryStore()
         head = 'a' * 64
@@ -222,8 +308,10 @@ class ExternalTests(unittest.TestCase):
             provider.return_value.find_pull_request.return_value = None
             provider.return_value.read_pull_request.return_value = live
             dispatch(store, 'publish', 'demo', 1, {'title': 'PR', 'body': 'Summary',
-                     'trackerBacklink': True, 'publication': {'trackerBacklink': True}})
+                     'trackerBacklink': True, 'githubIssueLink': True,
+                     'publication': {'trackerBacklink': True, 'githubIssueLink': True}})
             provider.return_value.link_pull_request_item.assert_not_called()
+            provider.return_value.github_issue_link.assert_not_called()
 
     def test_approved_backlink_is_separate_and_bound_to_execution(self):
         store = MemoryStore()

@@ -146,7 +146,7 @@ class Provider:
 
     def _gh(self, e, path, method='GET', payload=None, pages=False):
         args = ['gh', 'api', '--hostname', 'github.com', '--method', method,
-                'repos/' + e['repository'] + '/' + path]
+                'repos/' + e['repository'] + ('/' + path if path else '')]
         if pages:
             args += ['--paginate', '--slurp']
         if payload is not None:
@@ -226,7 +226,9 @@ class Provider:
         number = self._id(e, ref)
         if e['provider'] == 'github':
             row = self._gh(e, f'issues/{number}')
-            if row.get('pull_request'):
+            if not isinstance(row, dict) or type(row.get('number')) is not int or row['number'] != number:
+                raise ProviderError('read_failed', 'Provider did not return the requested GitHub issue.')
+            if 'pull_request' in row:
                 _invalid('A pull request is not a tracker requirement.')
             comments = self._gh(e, f'issues/{number}/comments?per_page=100', pages=True)
             return self._item(e, row, [{'id': x['id'], 'body': x.get('body') or '', 'revision': x.get('updated_at')} for x in comments])
@@ -243,6 +245,62 @@ class Provider:
             seen.add(str(token))
             query = {'$top': 200, 'continuationToken': str(token)}
         return self._item(e, row, comments)
+
+    def _github_issue_target(self, source):
+        tracker, host = self.config['tracker'], self.config['code_host']
+        if tracker['provider'] != 'github' or host['provider'] != 'github':
+            raise ProviderError('gate', 'Native GitHub issue linking requires GitHub tracker and code host.')
+        if not isinstance(source, dict) or source.get('provider') != 'github':
+            _invalid('Native GitHub issue linking requires a typed GitHub source.')
+        for field in ('repository', 'organization', 'project'):
+            if field in source and source[field] != tracker.get(field):
+                _invalid('Source identity does not match the configured GitHub tracker.')
+        for field in ('ref', 'id', 'url'):
+            if field in source and type(source[field]) not in (str, int):
+                _invalid('Source references must be scalar GitHub issue IDs or exact URLs.')
+        if 'url' in source and (not isinstance(source['url'], str) or not source['url'].startswith(
+                'https://github.com/' + tracker['repository'] + '/issues/')):
+            _invalid('Source URL must be an exact URL in the configured GitHub tracker.')
+        numbers = [self._id(tracker, source[field]) for field in ('ref', 'id', 'url') if field in source]
+        if not numbers or any(number != numbers[0] for number in numbers):
+            _invalid('Source ref, ID and URL must identify the same GitHub issue.')
+        number, repository = numbers[0], tracker['repository']
+        closing = 'Closes ' + ('' if repository == host['repository'] else repository) + '#' + str(number)
+        return {'provider': 'github', 'repository': repository, 'id': number,
+                'url': self._item_url(tracker, number), 'closing': closing}
+
+    def github_issue_link(self, source):
+        """Validate the complete source and default PR base before any publication effects."""
+        target = self._github_issue_target(source)
+        requirement = self.read_requirement(target)
+        if requirement['id'] != target['id'] or requirement['url'] != target['url']:
+            raise ProviderError('gate', 'Tracker read did not return the approved GitHub issue.')
+        repository = self._gh(self.config['code_host'], '')
+        if not isinstance(repository, dict) or repository.get('default_branch') != self.config['base']:
+            raise ProviderError('gate', 'Native GitHub issue linking requires the repository default branch as the approved base.')
+        return target
+
+    def verify_github_issue_link(self, pr, target):
+        """Check the canonical closure in the unique owned block, without provider reads."""
+        if not isinstance(target, dict) or target != self._github_issue_target(target):
+            raise ProviderError('gate', 'Native GitHub issue link target is not canonical.')
+        if not isinstance(pr, dict) or pr.get('provider') != 'github' or not isinstance(pr.get('body'), str):
+            raise ProviderError('gate', 'Native GitHub issue link requires a GitHub PR body.')
+        body = pr['body']
+        start, end = '<!-- factory:start -->', '<!-- factory:end -->'
+        if body.count(start) != 1 or body.count(end) != 1 or body.index(start) >= body.index(end):
+            raise ProviderError('gate', 'Factory PR section markers are malformed; reconcile the native issue link.')
+        managed = body[body.index(start) + len(start):body.index(end)]
+        closing = target['closing']
+        if not body.startswith(start + '\n' + closing + '\n') or managed.splitlines().count(closing) != 1 or body.splitlines().count(closing) != 1:
+            raise ProviderError('gate', 'The exact native GitHub issue closure is missing, duplicated or outside the Factory section.')
+        prose = '\n'.join(line for line in managed.splitlines() if line != closing)
+        prose = re.sub(r'<!-- factory:operation:[A-Za-z0-9][A-Za-z0-9_.-]{0,127} -->', '', prose)
+        try:
+            self._publication_text(prose)
+        except ProviderError:
+            raise ProviderError('gate', 'Factory PR section contains an unexpected issue closure or reserved marker.') from None
+        return pr
 
     def discover_item_types(self):
         e = self.config['tracker']
@@ -450,9 +508,14 @@ class Provider:
             _invalid('Factory PR text cannot contain closing keywords or reserved markers.')
         return text
 
-    def _body(self, text, operation_id, item=None):
+    def _body(self, text, operation_id, item=None, *, github_issue_link=False):
         text = self._publication_text(text)
-        if item is not None:
+        if type(github_issue_link) is not bool:
+            _invalid('Native GitHub issue link permission must be a boolean.')
+        target = self._github_issue_target(item) if github_issue_link else None
+        if target:
+            text = target['closing'] + '\n\n' + text + '\n\nRelated item: ' + target['url']
+        elif item is not None:
             e = self.config['tracker']
             text += '\n\nRelated item: ' + self._item_url(e, self._id(e, item))
         return '<!-- factory:start -->\n' + text + '\n\n' + self._marker(operation_id) + '\n<!-- factory:end -->'
@@ -482,7 +545,7 @@ class Provider:
         t, h = self.config['tracker'], self.config['code_host']
         return item is not None and t['provider'] == h['provider'] == 'ado' and t['organization'] == h['organization'] and t['project'] == h['project']
 
-    def create_pull_request(self, branch, title, body, expected_head, operation_id, item=None, *, tracker_attachment=None):
+    def create_pull_request(self, branch, title, body, expected_head, operation_id, item=None, *, tracker_attachment=None, github_issue_link=False):
         """Final-publication operation only: callers own approvals and verified evidence."""
         _branch(branch)
         if branch == self.config['base']:
@@ -491,9 +554,12 @@ class Provider:
         self._publication_text(title)
         if not title.strip():
             _invalid('PR title cannot be empty.')
-        managed = self._body(body, operation_id, item)
+        managed = self._body(body, operation_id, item, github_issue_link=github_issue_link)
+        target = self.github_issue_link(item) if github_issue_link else None
         existing = self.find_pull_request(branch, operation_id)
         if existing:
+            if target:
+                self.verify_github_issue_link(existing, target)
             if existing['state'] != 'open':
                 return existing
             return self._guard(existing, expected_head)
@@ -517,11 +583,16 @@ class Provider:
         except (KeyError, TypeError, AttributeError, ProviderError):
             raise UnknownOutcome() from None
         # Provider edits and head checks cannot be one transaction. Observe races, fail closed.
-        return self._guard(self.read_pull_request(created['id']), expected_head)
+        result = self._guard(self.read_pull_request(created['id']), expected_head)
+        if target:
+            self.verify_github_issue_link(result, target)
+        return result
 
-    def _splice(self, existing, managed):
+    def _splice(self, existing, managed, *, prepend=False):
         start, end = '<!-- factory:start -->', '<!-- factory:end -->'
         if start not in existing and end not in existing:
+            if prepend:
+                return managed + ('\n\n' + existing if existing else '')
             return existing + ('\n\n' if existing else '') + managed
         if existing.count(start) != 1 or existing.count(end) != 1 or existing.index(start) > existing.index(end):
             raise ProviderError('gate', 'Factory PR section markers are malformed; preserve human text and repair manually.')
@@ -531,16 +602,22 @@ class Provider:
         missing = [marker for marker in old_markers if marker not in managed]
         if missing:
             managed = managed.replace(end, '\n'.join(missing) + '\n' + end)
+        if prepend:
+            outside = existing[:a] + existing[b:]
+            return managed + ('\n\n' + outside if outside else '')
         return existing[:a] + managed + existing[b:]
 
-    def update_pull_request(self, ref, body, expected_head, operation_id, item=None):
-        managed = self._body(body, operation_id, item)
+    def update_pull_request(self, ref, body, expected_head, operation_id, item=None, *, github_issue_link=False):
+        managed = self._body(body, operation_id, item, github_issue_link=github_issue_link)
         self._sha(expected_head)
+        target = self.github_issue_link(item) if github_issue_link else None
         pr = self._guard(self.read_pull_request(ref), expected_head)
         marker = self._marker(operation_id)
         if marker in pr['body']:
+            if target:
+                self.verify_github_issue_link(pr, target)
             return pr
-        replacement = self._splice(pr['body'], managed)
+        replacement = self._splice(pr['body'], managed, prepend=github_issue_link)
         e = self.config['code_host']
         if e['provider'] == 'github':
             self._gh(e, f"pulls/{pr['id']}", 'PATCH', {'body': replacement})
@@ -548,7 +625,10 @@ class Provider:
             self._az(e, 'git', 'pullRequests', {'repositoryId': e['repository'], 'pullRequestId': pr['id']},
                      method='PATCH', payload={'description': replacement, 'autoCompleteSetBy': None,
                                               'completionOptions': {'transitionWorkItems': False}})
-        return self._guard(self.read_pull_request(pr['id']), expected_head)
+        result = self._guard(self.read_pull_request(pr['id']), expected_head)
+        if target:
+            self.verify_github_issue_link(result, target)
+        return result
 
     def mark_ready(self, ref, expected_head):
         """Late review handoff only, guarded on both sides of this non-atomic edit."""

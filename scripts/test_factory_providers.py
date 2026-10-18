@@ -21,6 +21,237 @@ def config(tracker='github', host='github'):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_github_issue_link_preflight_returns_canonical_same_and_cross_repo_targets(self):
+        for repository, closing in [('owner/repo', 'Closes #7'), ('tracker/tasks', 'Closes tracker/tasks#7')]:
+            with self.subTest(repository=repository):
+                settings = config()
+                settings['tracker']['repository'] = repository
+                source = {'provider': 'github', 'repository': repository, 'ref': '7', 'id': 7,
+                          'url': 'https://github.com/' + repository + '/issues/7'}
+                with self.cli([{'number': 7}, [[]], {'default_branch': 'main'}]):
+                    target = p.Provider(settings).github_issue_link(source)
+                self.assertEqual(target, {'provider': 'github', 'repository': repository, 'id': 7,
+                                          'url': source['url'], 'closing': closing})
+                self.assertTrue(all(args[args.index('--method') + 1] == 'GET' for args, _ in self.calls))
+                self.assertIn('repos/owner/repo', self.calls[-1][0])
+
+    def test_github_issue_link_rejects_inconsistent_or_untyped_sources_without_reads(self):
+        source = {'provider': 'github', 'repository': 'owner/repo', 'ref': 7, 'id': 7,
+                  'url': 'https://github.com/owner/repo/issues/7'}
+        bad = [None, 7, {}, {'id': 7}, {**source, 'provider': 'ado'},
+               {**source, 'repository': 'other/repo'}, {**source, 'organization': 'other'},
+               {**source, 'project': 'other'}, {**source, 'ref': 8}, {**source, 'id': 8},
+               {**source, 'url': 'https://github.com/owner/repo/issues/8'},
+               {**source, 'url': 'https://github.com/other/repo/issues/7'},
+               {**source, 'ref': {'id': 7, 'ref': 8}}, {**source, 'url': 7},
+               {**source, 'id': True}, {**source, 'ref': None}]
+        with patch('subprocess.run') as run:
+            for item in bad:
+                with self.subTest(source=item), self.assertRaises(p.ProviderError):
+                    p.Provider(config()).github_issue_link(item)
+            for tracker, host in [('github', 'ado'), ('ado', 'github'), ('ado', 'ado')]:
+                with self.subTest(tracker=tracker, host=host), self.assertRaises(p.ProviderError):
+                    p.Provider(config(tracker, host)).github_issue_link(source)
+            self.assertEqual(run.call_count, 0)
+
+    def test_github_issue_link_requires_real_issue_and_readable_default_base(self):
+        source = {'provider': 'github', 'ref': 7}
+        for responses in [[{'number': 7, 'pull_request': {}}],
+                          [{'number': 8}, [[]]],
+                          [{'number': 7}, [[]], {'default_branch': 'release'}],
+                          [{'number': 7}, [[]], {}], [TimeoutError()],
+                          [{'number': 7}, [[]], TimeoutError()]]:
+            with self.subTest(responses=responses), self.cli(responses):
+                with self.assertRaises(p.ProviderError):
+                    p.Provider(config()).github_issue_link(source)
+                self.assertTrue(all(args[args.index('--method') + 1] == 'GET' for args, _ in self.calls))
+
+    def test_github_issue_link_verification_requires_exact_line_in_unique_managed_section(self):
+        provider = p.Provider(config())
+        target = {'provider': 'github', 'repository': 'owner/repo', 'id': 7,
+                  'url': 'https://github.com/owner/repo/issues/7', 'closing': 'Closes #7'}
+        managed = '<!-- factory:start -->\nCloses #7\n\nVerified\n\n<!-- factory:operation:create-1 -->\n<!-- factory:end -->'
+        with patch('subprocess.run') as run:
+            provider.verify_github_issue_link({'provider': 'github', 'body': managed + '\nHuman outro'}, target)
+            for body in ['Closes #7', 'Human intro\n' + managed, '```\n' + managed, '<!--\n' + managed,
+                         managed.replace('Closes #7\n\nVerified', 'Verified\n\nCloses #7'),
+                         managed.replace('Closes #7', ''),
+                         managed.replace('Closes #7', 'Closes #8'),
+                         managed.replace('Closes #7', 'Closes owner/repo#7'),
+                         managed.replace('Closes #7', 'Closes #7\nFixes #8'),
+                         managed + '\nCloses #7', managed + managed,
+                         managed.replace('<!-- factory:end -->', ''),
+                         '<!-- factory:end -->\nCloses #7\n<!-- factory:start -->',
+                         'Closes #7\n' + managed.replace('Closes #7', '')]:
+                with self.subTest(body=body), self.assertRaises(p.ProviderError) as error:
+                    provider.verify_github_issue_link({'provider': 'github', 'body': body}, target)
+                self.assertEqual(error.exception.code, 'gate')
+            with self.assertRaises(p.ProviderError):
+                provider.verify_github_issue_link({'provider': 'github', 'body': managed},
+                                                  {**target, 'closing': 'Closes #8'})
+            self.assertEqual(run.call_count, 0)
+
+    def test_native_github_issue_link_create_generates_same_and_cross_repo_closure(self):
+        for repository, closing in [('owner/repo', 'Closes #7'), ('tracker/tasks', 'Closes tracker/tasks#7')]:
+            with self.subTest(repository=repository):
+                settings = config()
+                settings['tracker']['repository'] = repository
+                source = {'provider': 'github', 'repository': repository, 'ref': 7}
+                managed = ('<!-- factory:start -->\n' + closing + '\n\nVerified\n\nRelated item: https://github.com/' + repository
+                           + '/issues/7\n\n<!-- factory:operation:publish-1 -->\n<!-- factory:end -->')
+                created = self.gh_pr(body=managed)
+                with self.cli([{'number': 7}, [[]], {'default_branch': 'main'},
+                               [[]], {'object': {'sha': 'a' * 40}}, created, created]):
+                    result = p.Provider(settings).create_pull_request(
+                        'feature', 'Result', 'Verified', 'a' * 40, 'publish-1', item=source, github_issue_link=True)
+                self.assertEqual(result['body'], managed)
+                writes = [(args, kwargs) for args, kwargs in self.calls if args[args.index('--method') + 1] == 'POST']
+                self.assertEqual(len(writes), 1)
+                self.assertEqual(json.loads(writes[0][1]['input'])['body'], managed)
+
+    def test_native_github_issue_link_update_replaces_owned_section_and_preserves_human_text(self):
+        for repository, closing in [('owner/repo', 'Closes #7'), ('tracker/tasks', 'Closes tracker/tasks#7')]:
+            with self.subTest(repository=repository):
+                settings = config()
+                settings['tracker']['repository'] = repository
+                source = {'provider': 'github', 'repository': repository, 'ref': 7}
+                original = ('Human before\n<!-- factory:start -->\nOld evidence\n\n' + closing
+                            + '\n<!-- factory:operation:create-1 -->\n<!-- factory:end -->\nHuman after')
+                updated = ('<!-- factory:start -->\n' + closing + '\n\nNew evidence\n\nRelated item: https://github.com/'
+                           + repository + '/issues/7'
+                           + '\n\n<!-- factory:operation:edit-1 -->\n<!-- factory:operation:create-1 -->\n<!-- factory:end -->\n\nHuman before\n\nHuman after')
+                with self.cli([{'number': 7}, [[]], {'default_branch': 'main'}, self.gh_pr(body=original),
+                               self.gh_pr(body=updated), self.gh_pr(body=updated)]):
+                    result = p.Provider(settings).update_pull_request(
+                        10, 'New evidence', 'a' * 40, 'edit-1', item=source, github_issue_link=True)
+                self.assertEqual(result['body'], updated)
+                payload = json.loads(self.calls[-2][1]['input'])
+                self.assertEqual(payload['body'], updated)
+                self.assertEqual(updated.splitlines().count(closing), 1)
+
+    def test_native_closure_precedes_unclosed_prose_and_human_markdown_context(self):
+        source = {'provider': 'github', 'ref': 7}
+        for unclosed in ['```python\nunfinished', '<!-- unfinished']:
+            for operation in ('create', 'update'):
+                with self.subTest(unclosed=unclosed, operation=operation):
+                    managed = ('<!-- factory:start -->\nCloses #7\n\n' + unclosed
+                               + '\n\nRelated item: https://github.com/owner/repo/issues/7'
+                               + '\n\n<!-- factory:operation:publish-1 -->\n<!-- factory:end -->')
+                    before, after = unclosed + '\nHuman before\n', '\nHuman after'
+                    original = before + '<!-- factory:start -->\nOld\n<!-- factory:end -->' + after
+                    expected = managed if operation == 'create' else managed + '\n\n' + before + after
+                    prefix = [{'number': 7}, [[]], {'default_branch': 'main'}]
+                    responses = (prefix + [[[]], {'object': {'sha': 'a' * 40}}, self.gh_pr(body=expected), self.gh_pr(body=expected)]
+                                 if operation == 'create' else prefix + [self.gh_pr(body=original), {}, self.gh_pr(body=expected)])
+                    with self.cli(responses):
+                        provider = p.Provider(config())
+                        if operation == 'create':
+                            result = provider.create_pull_request('feature', 'Result', unclosed, 'a' * 40,
+                                                                 'publish-1', item=source, github_issue_link=True)
+                        else:
+                            result = provider.update_pull_request(10, unclosed, 'a' * 40, 'publish-1',
+                                                                 item=source, github_issue_link=True)
+                    self.assertEqual(result['body'], expected)
+                    payload = next(json.loads(kwargs['input']) for args, kwargs in self.calls
+                                   if args[args.index('--method') + 1] in ('POST', 'PATCH'))
+                    self.assertEqual(payload['body'], expected)
+                    if operation == 'update':
+                        self.assertEqual(payload['body'].split('<!-- factory:end -->', 1)[1], '\n\n' + before + after)
+        with self.cli([{'number': 7}, [[]], {'default_branch': 'main'}, self.gh_pr(body='```\nHuman only'), {},
+                       self.gh_pr(body=managed + '\n\n```\nHuman only')]):
+            provider.update_pull_request(10, unclosed, 'a' * 40, 'publish-1', item=source, github_issue_link=True)
+        self.assertEqual(json.loads(self.calls[-2][1]['input'])['body'], managed + '\n\n```\nHuman only')
+
+    def test_native_github_link_checks_existing_operation_markers_instead_of_trusting_them(self):
+        source = {'provider': 'github', 'ref': 7}
+        marker = '<!-- factory:operation:publish-1 -->'
+        managed = '<!-- factory:start -->\nCloses #7\n\nVerified\n\n' + marker + '\n<!-- factory:end -->'
+        for body in [marker, managed.replace('Closes #7', 'Closes #8'),
+                     'Closes #7\n' + managed.replace('Closes #7', ''), managed + managed]:
+            for operation in ('create', 'update'):
+                for state in (['open', 'closed', 'merged'] if operation == 'create' else ['open']):
+                    with self.subTest(body=body, operation=operation, state=state):
+                        row = self.gh_pr(body=body, state='closed' if state == 'merged' else state,
+                                         merged=state == 'merged')
+                        responses = [{'number': 7}, [[]], {'default_branch': 'main'},
+                                     [[row]] if operation == 'create' else row]
+                        with self.cli(responses), self.assertRaises(p.ProviderError) as error:
+                            provider = p.Provider(config())
+                            if operation == 'create':
+                                provider.create_pull_request('feature', 'Result', 'Verified', 'a' * 40,
+                                                             'publish-1', item=source, github_issue_link=True)
+                            else:
+                                provider.update_pull_request(10, 'Verified', 'a' * 40, 'publish-1',
+                                                             item=source, github_issue_link=True)
+                        self.assertEqual(error.exception.code, 'gate')
+                        self.assertTrue(all(args[args.index('--method') + 1] == 'GET' for args, _ in self.calls))
+        for operation in ('create', 'update'):
+            with self.subTest(valid_retry=operation):
+                row = self.gh_pr(body=managed)
+                with self.cli([{'number': 7}, [[]], {'default_branch': 'main'},
+                               [[row]] if operation == 'create' else row]):
+                    provider = p.Provider(config())
+                    if operation == 'create':
+                        result = provider.create_pull_request('feature', 'Result', 'Verified', 'a' * 40,
+                                                              'publish-1', item=source, github_issue_link=True)
+                    else:
+                        result = provider.update_pull_request(10, 'Verified', 'a' * 40, 'publish-1',
+                                                              item=source, github_issue_link=True)
+                self.assertEqual(result['body'], managed)
+                self.assertTrue(all(args[args.index('--method') + 1] == 'GET' for args, _ in self.calls))
+
+    def test_native_github_link_requires_postwrite_closure_readback(self):
+        source = {'provider': 'github', 'ref': 7}
+        for operation in ('create', 'update'):
+            for body in ['<!-- factory:operation:publish-1 -->',
+                         '<!-- factory:start -->\nCloses #8\n<!-- factory:end -->']:
+                with self.subTest(operation=operation, body=body):
+                    prefix = [{'number': 7}, [[]], {'default_branch': 'main'}]
+                    responses = (prefix + [[[]], {'object': {'sha': 'a' * 40}}, self.gh_pr(), self.gh_pr(body=body)]
+                                 if operation == 'create' else prefix + [self.gh_pr(), {}, self.gh_pr(body=body)])
+                    with self.cli(responses), self.assertRaises(p.ProviderError) as error:
+                        provider = p.Provider(config())
+                        if operation == 'create':
+                            provider.create_pull_request('feature', 'Result', 'Verified', 'a' * 40, 'publish-1',
+                                                         item=source, github_issue_link=True)
+                        else:
+                            provider.update_pull_request(10, 'Verified', 'a' * 40, 'publish-1',
+                                                         item=source, github_issue_link=True)
+                    self.assertEqual(error.exception.code, 'gate')
+                    self.assertEqual(sum(args[args.index('--method') + 1] != 'GET' for args, _ in self.calls), 1)
+
+    def test_native_github_link_cannot_enable_agent_authored_closures_or_nonboolean_permission(self):
+        source = {'provider': 'github', 'ref': 7}
+        provider = p.Provider(config())
+        with patch('subprocess.run') as run:
+            for text in ['Closes #7', 'fixes #8', 'resolves tracker/tasks#2',
+                         'Closing https://github.com/owner/repo/issues/7', '<!-- factory:start -->']:
+                for operation in ('create', 'update'):
+                    with self.subTest(text=text, operation=operation), self.assertRaises(p.ProviderError):
+                        if operation == 'create':
+                            provider.create_pull_request('feature', 'Result', text, 'a' * 40, 'publish-1',
+                                                         item=source, github_issue_link=True)
+                        else:
+                            provider.update_pull_request(10, text, 'a' * 40, 'publish-1',
+                                                         item=source, github_issue_link=True)
+                with self.subTest(title=text), self.assertRaises(p.ProviderError):
+                    provider.create_pull_request('feature', text, 'Verified', 'a' * 40, 'publish-1',
+                                                 item=source, github_issue_link=True)
+            for permission in [None, 1, 'Closes #7', {'closing': 'Closes #7'}]:
+                with self.subTest(permission=permission), self.assertRaises(p.ProviderError):
+                    provider.create_pull_request('feature', 'Result', 'Verified', 'a' * 40, 'publish-1',
+                                                 item=source, github_issue_link=permission)
+            self.assertEqual(run.call_count, 0)
+
+    def test_requirement_reads_reject_pull_request_masquerades_and_malformed_issue_responses(self):
+        for row in [{'number': 7, 'pull_request': {}}, {'number': 7, 'pull_request': None},
+                    {}, [], {'number': True}, {'number': '7'}, {'number': 8}]:
+            with self.subTest(row=row), self.cli([row]):
+                with self.assertRaises(p.ProviderError):
+                    p.Provider(config()).read_requirement(7)
+        with self.cli([{'number': 7}, [[]], {'default_branch': 'main'}]):
+            self.assertEqual(p.Provider(config()).github_issue_link({'provider': 'github', 'ref': 7})['id'], 7)
+
     def test_cloud_remotes_and_independent_config(self):
         cases = {
             'https://github.com/owner/repo.git': {'provider': 'github', 'repository': 'owner/repo'},

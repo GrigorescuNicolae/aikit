@@ -93,8 +93,11 @@ accepted exact plan/revision/stage/purpose evidence, preserving reviewer indepen
 After Review pass, follow `${CLAUDE_PLUGIN_ROOT}/references/publication.md`. Root applies
 `productivity:humanizer` to public title/body, then directly calls `publish ID` with
 `{title,body}` and current owner/generation. This command already advances to `done`;
-never call a second `advance`. Textual item reference is allowed; tracker comments/native
-backlinks require the explicitly approved publication policy, default off.
+never call a second `advance`. Textual item reference is allowed. Approved
+`githubIssueLink:true` generates the native relation to the validated GitHub source; it
+closes only on later human merge into the default branch. Do not author the closing line
+in prose yourself. Tracker comments/ADO backlinks remain independently opted in via
+trackerBacklink, default off; enabling native GitHub linking does not enable comments.
 
 In finally, on success **or failure**, reload `show ID`, then `release ID` using the same
 owner and latest generation if still owned by this session. Preserve reports, dirty work

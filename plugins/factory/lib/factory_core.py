@@ -186,9 +186,10 @@ def normalize_execution(execution=None):
     if not isinstance(execution, dict) or set(execution) != {'commands', 'publication'}:
         raise ValueError('Execution needs commands and publication')
     publication = execution['publication']
-    if (not isinstance(publication, dict) or set(publication) != {'trackerBacklink'}
-            or type(publication['trackerBacklink']) is not bool):
-        raise ValueError('Publication needs explicit boolean trackerBacklink')
+    if (not isinstance(publication, dict) or 'trackerBacklink' not in publication
+            or set(publication) - {'trackerBacklink', 'githubIssueLink'}
+            or any(type(value) is not bool for value in publication.values())):
+        raise ValueError('Publication needs boolean trackerBacklink and optional boolean githubIssueLink')
     if not isinstance(execution['commands'], list):
         raise ValueError('Commands must be a list')
     from pathlib import PurePosixPath

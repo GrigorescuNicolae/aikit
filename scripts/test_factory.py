@@ -36,5 +36,19 @@ class Splice(unittest.TestCase):
 			fc.splice("", "redcheck", "x")
 
 
+class ExecutionContract(unittest.TestCase):
+    def test_native_issue_link_is_an_optional_strict_approved_boolean(self):
+        old = {'commands': [], 'publication': {'trackerBacklink': False}}
+        self.assertEqual(fc.normalize_execution(old), old)
+        self.assertEqual(fc.execution_digest(old), '1c297e40f930bebefb5eec814c529759b5f9916021b20a31088bf575dd7c38f2')
+        for enabled in (False, True):
+            new = {'commands': [], 'publication': {'trackerBacklink': False, 'githubIssueLink': enabled}}
+            self.assertEqual(fc.normalize_execution(new), new)
+            self.assertNotEqual(fc.execution_digest(new), fc.execution_digest(old))
+        for invalid in (None, 0, 1, 'true', []):
+            with self.assertRaises(ValueError):
+                fc.normalize_execution({'commands': [], 'publication': {'trackerBacklink': False, 'githubIssueLink': invalid}})
+
+
 if __name__ == "__main__":
 	unittest.main()

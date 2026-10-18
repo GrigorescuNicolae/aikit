@@ -152,6 +152,43 @@ class LifecycleIntegration(unittest.TestCase):
         self.assertEqual(self.git(self.repo, 'ls-remote', 'origin', 'refs/heads/factory-demo').split()[0], self.head)
         self.assertEqual(result['operations'][op_id]['result']['remoteHeadSha'], first_head)
 
+    def test_native_issue_link_policy_survives_real_store_approval_and_publication(self):
+        from factory_providers import Provider as RealProvider
+        state = self.store.read('demo')
+        execution = json.loads(json.dumps(self.execution))
+        execution['publication']['githubIssueLink'] = True
+        source = {'provider': 'github', 'id': 7, 'url': 'https://github.com/example/project/issues/7'}
+        state = self.store.replan('demo', state['generation'], {'plan': '# Native issue link approved',
+                                                               'execution': execution, 'source': source})
+        with self.assertRaises(ValueError):
+            self.store.approve('demo', state['generation'], {'planDigest': state['planDigest']})
+        state = self.store.approve('demo', state['generation'], {'planDigest': state['planDigest'],
+                                                               'executionDigest': state['executionDigest']})
+        self.pass_stages()
+        target = {'provider': 'github', 'repository': 'example/project', 'id': 7,
+                  'url': source['url'], 'closing': 'Closes #7'}
+        live = {'provider': 'github', 'id': 9, 'url': 'https://github.com/example/project/pull/9',
+                'head': self.head, 'base': 'main', 'state': 'open', 'draft': False,
+                'body': '<!-- factory:start -->\nCloses #7\n\nSummary\n<!-- factory:end -->'}
+        with patch('factory_external.Provider') as provider, \
+                patch('factory_external.parse_remote', return_value=self.config['code_host']):
+            provider.return_value.github_issue_link.return_value = target
+            provider.return_value.verify_github_issue_link.side_effect = RealProvider(self.config).verify_github_issue_link
+            provider.return_value.find_pull_request.return_value = None
+            provider.return_value.create_pull_request.return_value = live
+            provider.return_value.read_pull_request.return_value = live
+            state = self.store.read('demo')
+            result = dispatch(self.store, 'publish', 'demo', state['generation'], {'title': 'Linked result', 'body': 'Summary'})
+            self.assertEqual(result['stage'], 'done')
+            provider.return_value.link_pull_request_item.assert_not_called()
+            provider.return_value.create_pull_request.assert_called_once_with(
+                'factory-demo', 'Linked result', 'Summary', self.head, 'publish-' + self.head + '-pr',
+                item=source, github_issue_link=True)
+        for operation in result['operations'].values():
+            if operation['kind'] in ('pr', 'publish'):
+                self.assertEqual(operation['request']['publication'], execution['publication'])
+                self.assertEqual(operation['request']['githubIssue'], target)
+
     def test_overengineering_alone_does_not_block_build(self):
         state = self.store.read('demo')
         for purpose in ('build:standards', 'build:spec'):

@@ -81,6 +81,13 @@ actual assertions. `cwd` is relative inside the worktree, timeout in seconds. No
 shell; do not parse issue/Markdown prose into commands. An interpreter or script is still
 code execution, not sandboxed by argv. `executionDigest` is canonical JSON SHA256 of this
 exact contract (sorted keys, separators `(',', ':')`); use CLI-returned digests for approval.
+Optional `publication.githubIssueLink` is a strict boolean: absent/false preserves textual
+links, true enables only the provider-generated native GitHub issue reference. For new
+GitHub issue → GitHub PR plans, propose true and explain closure occurs on human merge into
+the validated default branch. It is independent of trackerBacklink (comments/ADO links).
+Do not insert the new key into existing approved contracts; absence retains its old digest.
+A publish payload cannot enable it. Incompatible sources/targets stop before push, without
+retargeting or silently downgrading. Plain draft prose still cannot contain closing keywords.
 Changing commands or publication policy requires reapproval. At least one meaningful
 executable verification is required in this version; empty commands cannot pass. A purely
 manual baseline has no supported schema yet. Non-scriptable criteria remain separate QA

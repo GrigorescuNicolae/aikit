@@ -31,7 +31,11 @@ Without arguments, choose an item, idea or local deliverable. Unknown bugs are d
 before a solution. Research is automatic; prototypes require agreement. Approve the spec,
 acceptance criteria, technical approach and exact plan/execution digests before implementation.
 The execution contract declares verification argv, relative cwd and timeout, plus publication
-policy (`trackerBacklink:false` by default). Changing commands/policy revokes approval.
+policy (`trackerBacklink:false` by default). GitHub issue → GitHub PR plans propose
+`githubIssueLink:true`: the provider generates the native relation, closing the issue only
+on later human merge into the verified default branch. Comments remain independently off.
+Changing commands/policy revokes approval; old contracts without the new option retain
+their digest and textual-only behavior.
 No executable commands are inferred from issue text; argv is not a sandbox for scripts.
 
 Splitting is interactive: approve the parent, additive coordination text preserving the
@@ -89,7 +93,7 @@ Push and PR happen only after all checks and explicit publication authorization.
 checkpoint commits are allowed earlier; a later code/test/evidence commit needs fresh
 checks. Publication verifies local and remote/PR head, pushes normally, reconciles retries
 and stops on races/unknown outcomes. No force push, PR approval/merge, auto-complete,
-closing keywords, board/status/control-label writes; ADO automatic work-item transitions
+agent-authored closing keywords, board/status/control-label writes; ADO automatic work-item transitions
 are explicitly disabled. Root humanizes title/body, then calls guarded CLI `publish`, which
 already advances to done (no second advance). Default PR-only policy permits textual item
 references but no tracker comments or native ADO attachments; backlinks require explicit

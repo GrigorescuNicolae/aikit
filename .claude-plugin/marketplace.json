@@ -145,7 +145,7 @@
       "name": "factory",
       "source": "./plugins/factory",
       "description": "One GitHub/ADO item or idea: approve plan, verification commands and publication policy; root-driven CLI lifecycle with Build/QA preparation, independent stage checks and one final PR. Durable recovery/status/stop; no boards, tracker status changes or automatic merge.",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "category": "development",
       "keywords": [
         "factory",

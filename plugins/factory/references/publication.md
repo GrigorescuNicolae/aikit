@@ -28,9 +28,21 @@ secrets/private assets without permission. Follow `references/writing-standard.m
 
 Default `execution.publication.trackerBacklink:false` means PR-only publication: no tracker
 comment, `pr-link` mutation or native ADO `--work-items` attachment. A textual item reference
-in the PR does not mutate the tracker and may remain. Comments/native relationships require
-an explicitly approved opt-in policy; do not infer permission from the source item. Any
-policy change invalidates execution approval and requires renewed approval before writes.
+in the PR does not mutate the tracker and may remain. Comments/ADO relationships require
+an explicitly approved opt-in policy; do not infer permission from the source item.
+
+Separately, approved `githubIssueLink:true` asks the provider to generate `Closes #N` (or
+`Closes owner/repo#N`) from the complete validated GitHub source inside the managed PR
+section. It verifies the issue is not a PR and the target is the code repository's default
+branch BEFORE push. The issue closes only on later human merge into that branch; factory
+never merges or closes it directly. No tracker comment is needed. Root/humanizer must not
+write closing keywords itself or choose another issue. Missing/false preserves textual-only
+behavior and old execution digests. Any policy change requires renewed execution approval.
+For native linking, the managed section is placed first in the PR and the generated
+closing directive precedes free prose, so code fences or HTML comments cannot swallow it.
+Updates preserve outside human text and its relative order after that section. Native-enabled
+create/update/reconciliation and final live reads verify this exact position and reference;
+a marker, quoted/code example or human-text reference alone is not proof.
 
 ## Direct command and result
 
@@ -41,8 +53,8 @@ unrelated human text and revalidates around edits; provider read-check/write is 
 Stop on an observed race. Successful `publish` already advances to `done`; do not `advance`
 a second time. A resumed `done` deliverable reports its existing result without relaunch.
 
-No merge, PR approval, auto-merge/auto-complete, closing keywords, tracker status/control
-labels or board writes. Disable ADO automatic work-item transitions even with approved
+No merge, PR approval, auto-merge/auto-complete, agent-authored closing keywords, direct
+tracker status/control labels or board writes. Disable ADO automatic work-item transitions even with approved
 native linking. Approved split/item/additive parent writes use root's separate `external`
 lifecycle and ledger, never a final worker. Finally reload state and release the same owner
 with latest generation on success or failure, preserving work and uncertain outcomes.

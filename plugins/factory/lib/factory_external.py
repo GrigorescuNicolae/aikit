@@ -196,6 +196,11 @@ def _publish(store, ident, generation, payload):
     if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
         raise ExternalError('Publication requires the prepared, humanized PR title and body')
     provider = Provider(store.config())
+    source = state.get('source') or {}
+    publication = dict(state.get('execution', {}).get('publication', {'trackerBacklink': False}))
+    native_target = provider.github_issue_link(source) if publication.get('githubIssueLink') is True else None
+    native_args = {'github_issue_link': True} if native_target is not None else {}
+    item = source if native_target is not None else source.get('ref') or source.get('id') or source.get('url')
     _verify_origin(store, state)
     _verify_remote_base(store, state)
     head = state['revision']['headSha']
@@ -219,12 +224,10 @@ def _publish(store, ident, generation, payload):
     _verify_remote_base(store, state)
     if _remote_head(state) != head:
         raise ExternalError('Remote moved before PR publication')
-    source = state.get('source') or {}
-    item = source.get('ref') or source.get('id') or source.get('url')
-    publication = {'trackerBacklink': state.get('execution', {}).get('publication', {}).get('trackerBacklink') is True}
     approval = {'planDigest': state['planDigest'], 'executionDigest': state.get('executionDigest'),
                 'publication': publication}
-    pr_request = {**request, **approval, 'title': title, 'body': body, 'item': item}
+    native_request = {'githubIssue': native_target} if native_target is not None else {}
+    pr_request = {**request, **approval, **native_request, 'title': title, 'body': body, 'item': item}
     def find_pr():
         pr = provider.find_pull_request(state['branch'], operation_id=op_prefix + '-pr')
         if pr:
@@ -237,20 +240,24 @@ def _publish(store, ident, generation, payload):
     def write_pr():
         pr = find_pr()
         if pr:
-            pr = provider.update_pull_request(pr['id'], body, head, op_prefix + '-pr', item=item)
+            pr = provider.update_pull_request(pr['id'], body, head, op_prefix + '-pr', item=item, **native_args)
         else:
-            pr = provider.create_pull_request(state['branch'], title, body, head, op_prefix + '-pr', item=item)
+            pr = provider.create_pull_request(state['branch'], title, body, head, op_prefix + '-pr', item=item, **native_args)
         if pr.get('draft'):
             provider.mark_ready(pr['id'], head)
         pr = provider.read_pull_request(pr['id'])
         if pr['head'] != head or pr['state'] != 'open' or pr['draft']:
             raise ExternalError('PR not ready at the reviewed revision')
+        if native_target is not None:
+            provider.verify_github_issue_link(pr, native_target)
         return pr
     def reconcile_pr():
         pr = find_pr()
         # A found draft or text without our operation marker is not proof that the
         # requested mutation completed. Leave it for explicit reconciliation.
         if pr and not pr['draft'] and op_prefix + '-pr' in pr.get('body', ''):
+            if native_target is not None:
+                provider.verify_github_issue_link(pr, native_target)
             return pr
         return None
     pr = _mutation(store, ident, op_prefix + '-pr', 'pr', pr_request, write_pr, reconcile_pr)
@@ -266,7 +273,9 @@ def _publish(store, ident, generation, payload):
     live = provider.read_pull_request(pr['id'])
     if live['head'] != head or live['draft'] or live['state'] != 'open':
         raise ExternalError('PR changed after publication; inspect before readiness')
-    _mutation(store, ident, op_prefix, 'publish', {**request, **approval},
+    if native_target is not None:
+        provider.verify_github_issue_link(live, native_target)
+    _mutation(store, ident, op_prefix, 'publish', {**request, **approval, **native_request},
               lambda: {'remoteHeadSha': head, 'prHeadSha': head, 'pr': live}, lambda: None)
     return store.advance(ident, store.read(ident)['generation'])
 
