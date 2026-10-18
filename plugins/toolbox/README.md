@@ -36,6 +36,7 @@ Optional tools the toolbox uses when they are on the machine, each with its stat
 | [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii) | Pro View draws mermaid `flowchart`s with it: clearer loops and edge labels than the built-in renderer | Downloads the latest release into `~/.claude/toolbox/bin`; a copy on `PATH` is used too |
 
 Without it, flowcharts fall back to the built-in renderer below. A flowchart runs the binary once per session (about 10 ms), then is redrawn from memory.
+A flowchart wider than the transcript stays as source, its label saying how wide it would be.
 
 ## Install
 

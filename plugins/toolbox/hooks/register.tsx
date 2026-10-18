@@ -487,7 +487,7 @@ export const register: Register = on => {
     const metrics = await read($, memberOf(answerMetrics, e))
     const stop = metrics && STOP_LABELS[metrics.reason]
     const columns = Math.max(10, (e.viewport?.columns ?? 80) - 4)
-    const drawn = await drawFlowcharts($, e.props.text, columns - 4).catch(() => undefined)
+    const drawn = await drawFlowcharts($, e.props.text).catch(() => undefined)
 
     return (
       <Box flexDirection="column" marginTop={e.props.isFirstOfReply ? 1 : 0}>

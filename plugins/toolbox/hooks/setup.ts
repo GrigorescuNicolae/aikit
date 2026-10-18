@@ -76,7 +76,7 @@ export async function install($: EngineInterface) {
 const drawnCache = new Map<string, Segment[][] | null>()
 
 /** Every mermaid flowchart fence in `text`, drawn by mermaid-ascii where it is installed; what it cannot draw is left out. */
-export async function drawFlowcharts($: EngineInterface, text: string, columns: number): Promise<Map<string, Segment[][]>> {
+export async function drawFlowcharts($: EngineInterface, text: string): Promise<Map<string, Segment[][]>> {
   const drawn = new Map<string, Segment[][]>()
   const sources = [...text.replace(/\r\n/g, '\n').matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(match => match[1] ?? '').filter(source => FLOWCHART.test(source))
   if (sources.length === 0) return drawn
@@ -89,7 +89,7 @@ export async function drawFlowcharts($: EngineInterface, text: string, columns: 
       drawnCache.set(source, result?.exitCode === 0 && /[┌│]/.test(result.stdout) ? result.stdout.replace(/\s+$/, '').split('\n').map(segments) : null)
     }
     const rows = drawnCache.get(source)
-    if (rows && Math.max(...rows.map(row => row.reduce((sum, s) => sum + [...s.text].length, 0))) <= columns) drawn.set(source, rows)
+    if (rows) drawn.set(source, rows)
   }
   return drawn
 }

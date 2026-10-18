@@ -379,7 +379,7 @@ const FLOW = [
 ].join('\n')
 
 test('flowchart draws boxes, a decision, labelled edges and arrowheads in the palette', () => {
-  const rows = flowchart(FLOW, 120)
+  const rows = flowchart(FLOW)
   const lines = (rows ?? []).map(row => row.map(s => s.text).join(''))
 
   expect(lines.some(line => line.includes('│scrie testul│'))).toBe(true)
@@ -392,9 +392,17 @@ test('flowchart draws boxes, a decision, labelled edges and arrowheads in the pa
   expect(rows?.flat().find(s => s.text.includes('▼'))?.color).toBe('#ff9e64')
 })
 
-test('flowchart leaves other diagrams, and what does not fit, to the highlighter', () => {
-  expect(flowchart('sequenceDiagram\n  A->>B: hi', 120)).toBeUndefined()
-  expect(flowchart(FLOW, 10)).toBeUndefined()
+test('flowchart leaves other diagrams to the highlighter', () => {
+  expect(flowchart('sequenceDiagram\n  A->>B: hi')).toBeUndefined()
+})
+
+test('a flowchart too wide for the viewport stays as source, with the reason on its label', async ($, on) => {
+  setup(on)
+
+  const text = ['```mermaid', FLOW, '```'].join('\n')
+  const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props: { text, isFirstOfReply: true } as never, viewport: { columns: 30, rows: 40 } } as never)
+  expect((await ui.findAll({ type: 'Text' })).some(node => /^mermaid · too wide to draw \(\d+ > \d+ columns\)$/.test(node.text))).toBe(true)
+  expect((await ui.find({ type: 'Text', text: /^flowchart$/ }))?.props.color).toBe('#bb9af7')
 })
 
 test('on draws a mermaid flowchart as a diagram, not as Code', async ($, on) => {

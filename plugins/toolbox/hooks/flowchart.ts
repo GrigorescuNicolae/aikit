@@ -6,8 +6,8 @@ const HEADER = /^\s*(?:flowchart|graph)\b/
 const SGR = /\x1b\[([\d;]*)m/g
 const THEME = { fg: FOREGROUND, border: COMMENT, corner: COMMENT, line: ORANGE, arrow: ORANGE }
 
-/** A mermaid flowchart laid out by beautiful-mermaid, or undefined when the library refuses it or it does not fit. */
-export function flowchart(source: string, columns: number): Segment[][] | undefined {
+/** A mermaid flowchart laid out by beautiful-mermaid, or undefined when the library refuses it; the caller checks the width. */
+export function flowchart(source: string): Segment[][] | undefined {
   if (!HEADER.test(source.replace(/^\s*\n/, ''))) return undefined
   let drawn: string
   try {
@@ -16,9 +16,11 @@ export function flowchart(source: string, columns: number): Segment[][] | undefi
     return undefined
   }
   const rows = drawn.replace(/\s+$/, '').split('\n').map(segments)
-  const width = Math.max(...rows.map(row => row.reduce((sum, s) => sum + [...s.text].length, 0)))
-  return rows.length > 0 && width <= columns ? rows : undefined
+  return rows.length > 0 ? rows : undefined
 }
+
+/** Cells the widest row of a drawing takes. */
+export const drawingWidth = (rows: Segment[][]) => Math.max(0, ...rows.map(row => row.reduce((sum, s) => sum + [...s.text].length, 0)))
 
 /* One drawn line as runs of one color, trailing blanks dropped */
 function segments(line: string): Segment[] {

@@ -1,7 +1,7 @@
 import type { ElementTable, RenderChildren } from 'claude-code'
 
 import { BLUE, CODE_BG, COMMENT, CYAN, FOREGROUND, GREEN, ORANGE, PURPLE, RED, YELLOW } from './palette'
-import { flowchart } from './flowchart'
+import { drawingWidth, flowchart } from './flowchart'
 import { sequence } from './sequence'
 import type { Segment } from './sequence'
 
@@ -80,9 +80,19 @@ function diffLine(t: ElementTable, text: string) {
   return <Text color={color}>{text.length === 0 ? ' ' : text}</Text>
 }
 
+/* A mermaid block's drawing, or how wide it would have been when it does not fit */
+function mermaid(source: string, columns: number, drawn?: Map<string, Segment[][]>): { rows?: Segment[][]; tooWide?: number } {
+  const sequenced = sequence(source, columns)
+  if (sequenced) return { rows: sequenced }
+  const rows = drawn?.get(source) ?? flowchart(source)
+  if (!rows) return {}
+  const width = drawingWidth(rows)
+  return width <= columns ? { rows } : { tooWide: width }
+}
+
 function body(t: ElementTable, language: string, source: string, columns: number, drawn?: Map<string, Segment[][]>) {
   const { Code, Text } = t
-  const diagram = language === 'mermaid' ? drawn?.get(source) ?? sequence(source, columns) ?? flowchart(source, columns) : undefined
+  const diagram = language === 'mermaid' ? mermaid(source, columns, drawn).rows : undefined
   if (diagram) return diagram.map(row => <Text>{row.length === 0 ? ' ' : row.map(s => <Text color={s.color} bold={s.bold}>{s.text}</Text>)}</Text>)
   if (DIFF_LANGUAGES.has(language)) return source.split('\n').map(text => diffLine(t, text))
   if (PLAIN_LANGUAGES.has(language)) return source.split('\n').map(text => plainLine(t, text))
@@ -92,9 +102,10 @@ function body(t: ElementTable, language: string, source: string, columns: number
 /* A fenced block on its own background, its language as a dim label above */
 function codeBlock(t: ElementTable, language: string, source: string, columns: number, drawn?: Map<string, Segment[][]>) {
   const { Box, Text } = t
+  const tooWide = language === 'mermaid' ? mermaid(source, columns - 2, drawn).tooWide : undefined
   return (
     <Box flexDirection="column">
-      {language.length > 0 && <Text color={COMMENT}>{language}</Text>}
+      {language.length > 0 && <Text color={COMMENT}>{language}{tooWide !== undefined && ` · too wide to draw (${tooWide} > ${columns - 2} columns)`}</Text>}
       <Box flexDirection="column" backgroundColor={CODE_BG} paddingX={1}>
         {body(t, language, source, columns - 2, drawn)}
       </Box>
