@@ -2,7 +2,7 @@
 name: retro
 disable-model-invocation: true
 description: Retrospective over a session or recent work — find what the agent got wrong or had to be told twice, and turn each into an automated check, a written convention, or a navigation pointer so it does not happen again. Use at the end of a long session, after a review, or weekly over recent commits.
-argument-hint: "[session | pr <number> | week — omit for the current session]"
+argument-hint: "[session [<id>] | pr <number> | week — omit for the current session]"
 allowed-tools: ["Bash(git diff:*)", "Bash(git log:*)", "Bash(git status:*)", "Bash(git show:*)", "Bash(gh pr view:*)", "Bash(gh api:*)", "Read", "Glob", "Grep", "Edit", "Write", "AskUserQuestion"]
 ---
 
@@ -19,6 +19,11 @@ By `$ARGUMENTS`:
 - **empty / `session`** — this conversation: every place the user corrected, rejected,
   or re-explained something; every edit reverted; every failing check the agent hit
   more than once; every file it searched for before finding.
+- **`session <id>`** or a description of a past session — read its log on this machine:
+  `~/.claude/projects/<cwd with / replaced by ->/<id>.jsonl` (subagent logs sit in
+  `<id>/subagents/`). If the user only describes it, list that directory by date and
+  confirm which one. Look for the same signals as above: user corrections, tool results
+  with `"is_error":true`, repeated commands, long searches.
 - **`pr <number>`** — the PR's review comments plus its diff. On GitHub:
   `gh pr view <number> --comments` and `gh api repos/{owner}/{repo}/pulls/<number>/comments`.
   Elsewhere, ask the user to paste the comments.
@@ -38,6 +43,7 @@ evidence, no finding.
 | **Navigation pointer** | The agent searched long for something it should have found at once | the repo's `CLAUDE.md` — one line: where it lives |
 | **Tool economy** | A tool call pattern wasted tokens or round-trips | the skill or `CLAUDE.md` line that caused it |
 | **Bloat** | A steering file or skill that is long, duplicated, or ignored | trim it |
+| **No-op** | A steering instruction that did not change what the agent did | delete it |
 
 Prefer the higher row. A rule a tool enforces beats a sentence a model may skip.
 Before proposing a convention, check it isn't already written down; if it is and was
