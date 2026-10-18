@@ -24,3 +24,4 @@ __pycache__/
 plugins/*/.claude-plugin/types/
 plugins/statusline/**/*.js
 plugins/toolbox/**/*.js
+!plugins/toolbox/hooks/vendor/*.js
