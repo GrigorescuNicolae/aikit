@@ -79,7 +79,7 @@ never add the key silently to approved old contracts. Publish payload cannot ena
 Comments/native ADO attachments need separate opt-in. Read references/publication.md.
 
 Revision is {headSha,baseSha,mergeBaseSha,remoteHeadSha}, full SHAs; absent remote branch
-uses remoteHeadSha:"". Reports bind stage build/qa, purpose review:independent, planDigest,
+uses remoteHeadSha null or "" (equivalent); copy the pinned revision unchanged. Reports bind stage build/qa, purpose review:independent, planDigest,
 executionDigest, revision, status, findings, unique assigned reviewer context reviewerId distinct from preparerId,
 coverage:{spec:string,correctness:string,tests:string} and exact state.authority object.
 See references/reviewer-role.md. Workflow optionally adapts one such reviewer; it is never

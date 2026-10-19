@@ -38,8 +38,9 @@ recommended option first. Existing approved context avoids repeated interviews.
    partial writes, never blindly duplicate. Select ONE independently useful/verifiable/
    integrable child; prerequisites must be integrated, not merely closed. An unsplit idea
    needs no ticket if declined. Do not publish a deliverable PR here.
-6. Present and explicitly approve both exact planDigest and executionDigest through CLI.
-   Approval is for the contract, not permission to start Build or Publish now. Changed
+6. The user approves the shown contract content (plan, criteria, commands, policy), never a
+   hash. Root then passes the CLI-returned planDigest/executionDigest to approve itself and
+   mentions them only as a note. Approval is for the contract, not permission to start Build or Publish now. Changed
    criteria/commands/policy require reapproval; editorial notes outside that contract do not.
    Preserve ownership/generation safeguards and release on all exits.
 

@@ -159,6 +159,15 @@ class StoreTests(unittest.TestCase):
         return self.store.conclude('demo', state['generation'], dict(stage=state['stage'],
             planDigest=state['planDigest'], revision=state['revision'], reports=[state['checks']['review:independent']]))
 
+    def test_conclude_accepts_documented_empty_remote_head_for_unpushed_branch(self):
+        state = self.stage_reports(self.approved_checkpoint())
+        self.assertIsNone(state['revision']['remoteHeadSha'])
+        revision = dict(state['revision'], remoteHeadSha='')
+        report = dict(state['checks']['review:independent'], revision=revision)
+        state = self.store.conclude('demo', state['generation'], dict(stage=state['stage'],
+            planDigest=state['planDigest'], revision=revision, reports=[report]))
+        self.assertEqual(state['status'], 'ready')
+
     def publishing(self, state):
         state = self.complete(state)
         return self.store.begin('demo', state['generation'], {'command': 'publish'})

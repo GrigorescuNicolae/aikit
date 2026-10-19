@@ -29,6 +29,15 @@ def _git(repo, *args):
     return result.stdout.strip()
 
 
+def _same_revision(supplied, stored):
+    """An unpushed branch's remoteHeadSha may be None (pin) or '' (checkpoint/docs); both mean absent."""
+    def absent_as_none(revision):
+        if isinstance(revision, dict) and revision.get('remoteHeadSha') == '':
+            return dict(revision, remoteHeadSha=None)
+        return revision
+    return absent_as_none(supplied) == absent_as_none(stored)
+
+
 def _digest(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
@@ -386,7 +395,7 @@ class FactoryStore:
             if state['status'] != 'active' or state['stopRequested'] or report['stage'] != state['stage']:
                 raise StoreError('Report stage must match active stage')
             self._verify_git(state)
-            if report['revision'] != state['revision'] or report['planDigest'] != state['planDigest']:
+            if not _same_revision(report['revision'], state['revision']) or report['planDigest'] != state['planDigest']:
                 raise StoreError('Stale report revision or plan digest')
             if report['purpose'] == 'baseline:commands':
                 self._verify_baseline(state, report)
@@ -757,7 +766,7 @@ class FactoryStore:
             if stage not in ('build', 'qa') or data.get('stage') != stage:
                 raise StoreError('Conclude stage mismatch')
             self._verify_git(state)
-            if data.get('planDigest') != state['planDigest'] or data.get('revision') != state['revision']:
+            if data.get('planDigest') != state['planDigest'] or not _same_revision(data.get('revision'), state['revision']):
                 raise StoreError('Stale conclude identity')
             reports = data.get('reports')
             if not isinstance(reports, list) or len(reports) != 1:
@@ -872,7 +881,8 @@ class FactoryStore:
         validate_report(report)
         activity = (state.get('completion') or {}).get('activity', state['stage'])
         if (report['purpose'] != 'review:independent' or report['stage'] != activity
-                or any(report[k] != state[k] for k in ('revision', 'planDigest', 'executionDigest'))):
+                or not _same_revision(report['revision'], state['revision'])
+                or any(report[k] != state[k] for k in ('planDigest', 'executionDigest'))):
             raise StoreError('Stale independent review identity')
         if not state.get('preparerId') or report['reviewerId'] == state['preparerId']:
             raise StoreError('Independent reviewer must use a different context from preparerId')

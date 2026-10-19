@@ -30,7 +30,7 @@ For Build/QA return the existing CLI report schema, using exact supplied identit
   "purpose": "review:independent",
   "planDigest": "<approved digest>",
   "executionDigest": "<approved digest>",
-  "revision": {"headSha":"<full>","baseSha":"<full>","mergeBaseSha":"<full>","remoteHeadSha":""},
+  "revision": {"headSha":"<full>","baseSha":"<full>","mergeBaseSha":"<full>","remoteHeadSha":"<as pinned: full SHA, null or empty>"},
   "status": "complete",
   "findings": [],
   "reviewerId": "<root-assigned unique reviewer context identifier, different from preparerId>",
