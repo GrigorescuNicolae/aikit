@@ -14,6 +14,10 @@ const object = (value: unknown): value is Record<string, unknown> => typeof valu
 const slashes = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '')
 /* one argument for a POSIX shell or fish, both of which read 'a'\''b' as a'b */
 const quote = (arg: string) => `'${arg.replace(/'/g, `'\\''`)}'`
+/* one argument for PowerShell, which reads 'a''b' as a'b */
+const psQuote = (arg: string) => `'${arg.replace(/'/g, `''`)}'`
+/* a Windows command line split into arguments: whitespace separates them outside double quotes, which are dropped */
+export const commandLineArgs = (line: string) => [...line.matchAll(/(?:[^\s"]|"[^"]*")+/g)].map(match => match[0].replace(/"/g, ''))
 export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 export const profileIdentity = (name: string) => name.toLowerCase()
 
@@ -40,11 +44,22 @@ async function configRoot($: EngineInterface) {
   return slashes((await $.env.get('CLAUDE_CONFIG_DIR')) || `${await home($)}/.claude`)
 }
 
+/* PowerShell's parent: Claude starts every command of this mod itself, so the parent is this Claude */
+const PARENT = '(Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId'
+
 /* the command line this Claude was started with; empty where it cannot be read */
 async function launchArguments($: EngineInterface) {
-  if (await isWindows($)) return []
+  if (await isWindows($)) {
+    const result = await $.process.run(['powershell', '-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=$(${PARENT})").CommandLine`], { timeoutMs: 15_000 }).catch(() => null)
+    return result?.exitCode === 0 ? commandLineArgs(result.stdout.trim()) : []
+  }
   const result = await $.process.run(['sh', '-c', 'cat "/proc/$PPID/cmdline"'], { timeoutMs: 5_000 }).catch(() => null)
   return result?.exitCode === 0 ? result.stdout.split('\0').filter(Boolean) : []
+}
+
+async function claudePid($: EngineInterface) {
+  const result = await $.process.run(await isWindows($) ? ['powershell', '-NoProfile', '-Command', PARENT] : ['sh', '-c', 'echo $PPID'], { timeoutMs: 15_000 })
+  return result.stdout.trim()
 }
 
 /* profile names this Claude was started with: every --mcp-config file inside the profiles folder */
@@ -64,7 +79,7 @@ export function selectedProfiles(argv: readonly string[], dir: string) {
 
 export async function inspectLaunch($: EngineInterface): Promise<McpDiscovery> {
   const profilesDir = `${await configRoot($)}/mcp-profiles`
-  const restart = !!(await $.env.get('ORCA_TERMINAL_HANDLE')) && !(await isWindows($))
+  const restart = !!(await $.env.get('ORCA_TERMINAL_HANDLE'))
   return { profilesDir, selected: selectedProfiles(await launchArguments($), profilesDir), restart }
 }
 
@@ -124,7 +139,8 @@ export async function importServer($: EngineInterface, dir: string, server: Auto
 
 /* argv that opens claude in a new terminal window and returns at once */
 async function terminalCommand($: EngineInterface, claude: string[]) {
-  if (await isWindows($)) return ['cmd', '/c', 'start', 'claude', ...claude]
+  if (await isWindows($)) return ['powershell', '-NoProfile', '-Command',
+    `Remove-Item ${CHILD_ENV.map(name => `Env:${name}`).join(',')} -ErrorAction Ignore; Start-Process claude -ArgumentList ${psQuote(claude.map(arg => `"${arg}"`).join(' '))}`]
   const command = ['env', ...CHILD_ENV.flatMap(name => ['-u', name]), 'claude', ...claude]
   const preferred = await $.env.get('TERMINAL')
   for (const [name, prefix] of preferred ? [[preferred, TERMINALS.find(([known]) => known === preferred)?.[1] ?? ['-e']] as [string, string[]]] : TERMINALS) {
@@ -153,17 +169,18 @@ export async function openMcpSession($: EngineInterface, discovery: McpDiscovery
 /*
  * inside Orca, a true restart under the same session ID: a new tab in this worktree waits for this Claude to exit,
  * then resumes it; this tab is closed last, which ends this process. The wait keeps two instances from ever
- * writing the same transcript. The command is typed into the tab's login shell, so it hands over to sh.
+ * writing the same transcript. The command is typed into the tab's login shell, so it hands over to sh;
+ * on Windows the tab is PowerShell.
  */
 async function restartInOrca($: EngineInterface, claude: string[], cwd: string, profiles: string[]) {
   const self = await $.env.get('ORCA_TERMINAL_HANDLE')
-  const parent = await $.process.run(['sh', '-c', 'echo $PPID'], { timeoutMs: 5_000 })
-  const pid = parent.stdout.trim()
+  const pid = await claudePid($)
   if (!self || !/^\d+$/.test(pid)) throw new Error('Cannot identify this Claude process.')
+  const windows = await isWindows($)
   const wait = 'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; shift; exec claude "$@"'
-  const command = ['sh', '-c', wait, 'sh', pid, ...claude].map(quote).join(' ')
+  const command = windows ? `Wait-Process -Id ${pid} -ErrorAction Ignore; & claude ${claude.map(psQuote).join(' ')}` : ['sh', '-c', wait, 'sh', pid, ...claude].map(quote).join(' ')
   const title = profiles.length ? `claude: ${profiles.join(', ')}` : 'claude'
-  const created = await $.process.run(['orca', 'terminal', 'create', '--worktree', 'current', '--json', '--title', title, '--command', command], { cwd, timeoutMs: 20_000 })
+  const created = await $.process.run(['orca', 'terminal', 'create', '--worktree', 'current', '--json', '--title', title, ...(windows ? ['--shell', 'powershell.exe'] : []), '--command', command], { cwd, timeoutMs: 20_000 })
   if (created.exitCode !== 0) throw new Error(created.stderr.trim() || 'Orca could not open a new tab.')
   const handle = /"handle"\s*:\s*"(term_[^"]+)"/.exec(created.stdout)?.[1]
   if (!handle) throw new Error('Orca did not name the new tab; this instance stays open.')

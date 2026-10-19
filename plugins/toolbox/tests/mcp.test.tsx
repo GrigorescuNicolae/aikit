@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { normalizeMcpMode, selectedProfiles, MCP_MODES } from '../hooks/mcp'
+import { commandLineArgs, normalizeMcpMode, selectedProfiles, MCP_MODES } from '../hooks/mcp'
 
 const SESSION = '22222222-2222-4222-8222-222222222222'
 const MODEL = 'claude-opus-5-5'
@@ -10,6 +10,8 @@ const CLAUDE_JSON = '/home/me/.claude.json'
 const CONFIG = JSON.stringify({ mcpServers: { server: { command: 'server' } } })
 const CLEAN = ['env', ...['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_PID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_EXECPATH', 'CLAUDE_EFFORT'].flatMap(name => ['-u', name])]
 const ENGINE = { type: 'Box', props: {}, children: [] }
+/* the host resolves a POSIX path against the drive on Windows (D:\home\me\...); the fixture keys stay POSIX */
+const posix = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
 
 function world(on: On, launch: string[] = ['claude', '--mcp-config', `${DIR}/one.json`]) {
   const files: Record<string, string> = { [`${DIR}/one.json`]: CONFIG, [`${DIR}/two.json`]: CONFIG, [`${DIR}/bad.json`]: '{' }
@@ -23,8 +25,9 @@ function world(on: On, launch: string[] = ['claude', '--mcp-config', `${DIR}/one
     const ok = (stdout = '') => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     const fail = (stderr = '') => ({ value: { exitCode: 1, stdout: '', stderr, isStdoutTruncated: false, isStderrTruncated: false } })
     if (e.argv[2]?.includes('cmdline')) return ok(launch.join('\0') + '\0')
+    if (e.argv[3]?.endsWith('.CommandLine')) return ok(`${launch.map(arg => arg.includes(' ') ? `"${arg}"` : arg).join(' ')}\r\n`)
     if (e.argv[2]?.includes('command -v')) return state.terminals.includes(e.argv[4]!) ? ok() : fail()
-    if (e.argv[2] === 'echo $PPID') return ok('4242\n')
+    if (e.argv[2] === 'echo $PPID' || e.argv[3]?.endsWith('.ParentProcessId')) return ok('4242\n')
     if (e.argv[0] === 'claude') {
       claude.push({ argv: [...e.argv], cwd: e.init?.cwd })
       if (e.argv[1] === 'plugin' && e.argv[2] === 'list') return ok(state.plugins ?? JSON.stringify([{ id: 'a@m', scope: 'user' }, { id: 'b@m', scope: 'user' }]))
@@ -43,11 +46,11 @@ function world(on: On, launch: string[] = ['claude', '--mcp-config', `${DIR}/one
     return state.launchError ? fail(state.launchError) : ok(e.argv[0] === 'orca' ? JSON.stringify({ ok: true, result: { terminal: { handle: 'term_new' } } }) : '')
   })
   on('fs.read', (_, e) => {
-    if (!(e.path in files)) throw new Error(`Missing file: ${e.path}`)
-    return { value: files[e.path]! }
+    if (!(posix(e.path) in files)) throw new Error(`Missing file: ${e.path}`)
+    return { value: files[posix(e.path)]! }
   })
-  on('fs.write', ((_: unknown, e: { path: string; text: string }) => { files[e.path] = e.text; return { value: undefined } }) as never)
-  on('fs.exists', (_, e) => ({ value: e.path === DIR || e.path in files }))
+  on('fs.write', ((_: unknown, e: { path: string; text: string }) => { files[posix(e.path)] = e.text; return { value: undefined } }) as never)
+  on('fs.exists', (_, e) => ({ value: posix(e.path) === DIR || posix(e.path) in files }))
   on('fs.list', () => ({ value: Object.keys(files).filter(path => path.startsWith(`${DIR}/`)).map(path => ({ name: path.slice(DIR.length + 1), kind: 'file', size: 10, mtimeMs: 0, isLink: false })) }))
   on('session.id', () => ({ value: state.sessionId ?? SESSION }))
   on('session.cwd', () => ({ value: '/repo' }))
@@ -176,13 +179,42 @@ test('$TERMINAL wins over the built-in list', async ($, on) => {
   expect(opened[0]!.slice(4, 6)).toEqual(['kitty', 'env'])
 })
 
-test('Windows forks through start, even inside Orca', async ($, on) => {
+test('Windows forks into a new PowerShell window without the variables that mark a child of this Claude', async ($, on) => {
+  const { env, opened } = world(on)
+  env.OS = 'Windows_NT'
+  const panel = await openPanel($)
+  expect((await panel.find({ key: 'mcp-apply' }))?.text).toBe('Open new')
+  await panel.press({ key: 'mcp-apply' })
+  expect(opened[0]!.slice(0, 3)).toEqual(['powershell', '-NoProfile', '-Command'])
+  expect(opened[0]![3]).toContain('Remove-Item Env:CLAUDECODE,Env:CLAUDE_CODE_ENTRYPOINT,')
+  expect(opened[0]![3]).toContain(`Start-Process claude -ArgumentList '"--mcp-config" "${DIR}/one.json" "--resume" "${SESSION}" "--fork-session" "--model" "${MODEL}" "--permission-mode" "auto"'`)
+})
+
+test('Windows inside Orca restarts in a PowerShell tab that waits for this Claude, then closes this tab', async ($, on) => {
   const { env, opened } = world(on)
   env.OS = 'Windows_NT'
   env.ORCA_TERMINAL_HANDLE = 'term_self'
   const panel = await openPanel($)
+  expect((await panel.find({ key: 'mcp-apply' }))?.text).toBe('Restart')
   await panel.press({ key: 'mcp-apply' })
-  expect(opened[0]).toEqual(['cmd', '/c', 'start', 'claude', '--resume', SESSION, '--fork-session', '--model', MODEL, '--permission-mode', 'auto'])
+  expect(opened).toEqual([
+    ['orca', 'terminal', 'create', '--worktree', 'current', '--json', '--title', 'claude: one', '--shell', 'powershell.exe', '--command',
+      `Wait-Process -Id 4242 -ErrorAction Ignore; & claude '--mcp-config' '${DIR}/one.json' '--resume' '${SESSION}' '--model' '${MODEL}' '--permission-mode' 'auto'`],
+    ['orca', 'terminal', 'switch', '--terminal', 'term_new'],
+    ['orca', 'terminal', 'close', '--terminal', 'term_self'],
+  ])
+})
+
+test('Windows preselects the profiles in the command line this Claude was started with', async ($, on) => {
+  const { env } = world(on, ['C:\\Program Files\\claude.exe', '--mcp-config', `${DIR}/two.json`])
+  env.OS = 'Windows_NT'
+  const panel = await openPanel($)
+  expect((await panel.find({ key: 'mcp-profile-two' }))?.text).toContain('☑')
+  expect((await panel.find({ key: 'mcp-profile-one' }))?.text).toContain('☐')
+})
+
+test('a Windows command line splits on whitespace outside double quotes', () => {
+  expect(commandLineArgs('"C:\\Program Files\\claude.exe" --mcp-config "C:\\a b\\one.json" C:\\x\\two.json')).toEqual(['C:\\Program Files\\claude.exe', '--mcp-config', 'C:\\a b\\one.json', 'C:\\x\\two.json'])
 })
 
 test('busy main turns block opening; subagent turns do not', async ($, on) => {
