@@ -16,6 +16,7 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/wait-what` | The last answer didn't land: re-pitch it with context, short sentences, one idea each. |
 | `/communication-style` | Applies the personal CD communication profile: conclusion first, evidence, recommendations and an eight-line default limit. Explicit activation for the current conversation; no automatic loading or config changes. |
 | `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
+| `/fork-worktree` | Forks this conversation into a new Orca worktree and tab with the full history; the current worktree and tab stay as they are. Requires running inside Orca. |
 
 > `grilling` and `humanizer` are model-invocable; all other skills here are typed
 (`disable-model-invocation: true`). The `grilling` skill behind `/grill-me` can engage when

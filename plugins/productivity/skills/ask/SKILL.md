@@ -116,6 +116,7 @@ languages it applies only the structural rules and reports which ones it skipped
 |---|---|---|
 | Apply the personal communication profile: concise, conclusion first, evidence-backed recommendations | `/communication-style` | productivity |
 | Branch this conversation into a new Orca tab, keep this one as it is | `/fork-tab` | productivity |
+| Branch this conversation into a new Orca worktree + tab, keep this one as it is | `/fork-worktree` | productivity |
 | Nothing here fits — is there a public skill for it? | `find-skills` (installed separately, not part of aikit) | — |
 
 ---
