@@ -135,14 +135,11 @@ async function toggle($: EngineInterface, key: keyof Settings) {
   await $.store.set(STORE_KEY, await update($, settings, current => ({ ...current, [key]: !current[key] })))
 }
 
-/* shortcut: read from the latest settings-hook event, so a Shift+Tab mode change shows up after the next event */
-let sessionMode: string | undefined
-
 async function openMcp($: EngineInterface) {
   let claimed = false
   const snapshot = await update($, mcp, current => {
     claimed = !current.loading && !current.applying
-    return claimed ? { ...current, loading: true, permissionMode: normalizeMcpMode(sessionMode), error: undefined } : current
+    return claimed ? { ...current, loading: true, permissionMode: 'auto', error: undefined } : current
   })
   if (!claimed) return
   try {
@@ -232,12 +229,6 @@ export const register: Register = on => {
     await update($, mcp, state => ({ ...state, permissionMode: normalizeMcpMode(state.permissionMode), applying: false, opened: false, loading: false, notice: undefined }))
     await $.command.register({ name: 'toolbox', description: 'Open or close the toolbox' })
     return started
-  })
-
-  on('classic.*', ($, e, next) => {
-    const { permission_mode, agent_id } = e as { permission_mode?: string; agent_id?: string }
-    if (permission_mode && !agent_id) sessionMode = permission_mode
-    return next(e)
   })
 
   on('command.run', { command: 'toolbox' }, async $ => {
@@ -360,7 +351,7 @@ export const register: Register = on => {
             {control('mcp-apply', servers.launch?.restart ? (servers.applying ? 'Restarting…' : 'Restart') : (servers.applying ? 'Opening…' : 'Open new'),
               !servers.launch || !!busy || locked, () => applyMcp($), 'a')}
             {control('mcp-cancel', 'Reset', locked,
-              () => update($, mcp, state => state.loading || state.applying ? state : ({ ...state, selected: [...state.active], permissionMode: normalizeMcpMode(sessionMode), opened: false, error: undefined, notice: undefined })))}
+              () => update($, mcp, state => state.loading || state.applying ? state : ({ ...state, selected: [...state.active], permissionMode: 'auto', opened: false, error: undefined, notice: undefined })))}
           </Box>
         </Box>
         {servers.permissionMode === 'bypassPermissions' && <Text color={YELLOW}>⚠ All permission checks will be skipped.</Text>}

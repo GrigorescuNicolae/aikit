@@ -113,17 +113,6 @@ test('the panel preselects launch profiles and cancel restores them', async ($, 
   expect((await panel.find({ key: 'mcp-mode' }))?.text).toBe('Auto')
 })
 
-test('the permission default follows the main session mode', async ($, on) => {
-  world(on)
-  on('classic.SessionStart', () => ({}))
-  await $.classic.SessionStart({ source: 'startup', permission_mode: 'bypassPermissions' } as never)
-  const panel = await openPanel($)
-  expect((await panel.find({ key: 'mcp-mode' }))?.text).toBe('Skip permissions')
-  await $.classic.SessionStart({ source: 'startup', permission_mode: 'default', agent_id: 'sub' } as never)
-  await panel.press({ key: 'mcp-cancel' })
-  expect((await panel.find({ key: 'mcp-mode' }))?.text).toBe('Skip permissions')
-})
-
 test('outside Orca the button forks this session into a new terminal running claude directly', async ($, on) => {
   const { opened } = world(on)
   const panel = await openPanel($)
