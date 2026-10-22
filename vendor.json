@@ -112,7 +112,7 @@
 			"mode": "merge",
 			"from": "skills/ponytail",
 			"to": "plugins/engineering/skills/ponytail",
-			"sha": "9b58c1ffb790c075ca32e70a89cf1d80588f4abf"
+			"sha": "09c434ab73ca43761c5d8b0c5d341926c2fba710"
 		},
 		"ponytail-review": {
 			"source": "ponytail",
@@ -133,7 +133,7 @@
 			"mode": "merge",
 			"from": "skills/ponytail-debt",
 			"to": "plugins/engineering/skills/ponytail-debt",
-			"sha": "9b58c1ffb790c075ca32e70a89cf1d80588f4abf"
+			"sha": "09c434ab73ca43761c5d8b0c5d341926c2fba710"
 		},
 		"tdd": {
 			"source": "mattpocock",
