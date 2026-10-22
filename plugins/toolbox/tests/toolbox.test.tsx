@@ -72,6 +72,13 @@ test('on draws a tool call as one line with its summary and +/- counts', async (
   }
 })
 
+test('on names the skill a Skill call invoked', async ($, on) => {
+  setup(on)
+
+  const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'ToolUse', props: { tool: 'Skill', input: { skill: 'engineering:tdd' } } as never })
+  expect((await ui.findAll({ type: 'Text' })).map(t => t.text).join('')).toContain('engineering:tdd')
+})
+
 test('on shows how long a call took', async ($, on) => {
   setup(on)
   const clock = mock.clock(on)

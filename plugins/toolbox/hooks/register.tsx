@@ -40,7 +40,7 @@ const TOGGLES: { key: keyof Settings; hotkey: string; label: string }[] = [
   { key: 'outputs', hotkey: 'o', label: 'Tool outputs' },
 ]
 
-const SUMMARY_KEYS = ['file_path', 'command', 'pattern', 'path', 'description', 'url', 'query']
+const SUMMARY_KEYS = ['file_path', 'command', 'pattern', 'path', 'description', 'url', 'query', 'skill']
 
 /* Nerd Font glyphs (Font Awesome range) */
 const TOOL_ICONS: Record<string, string> = {

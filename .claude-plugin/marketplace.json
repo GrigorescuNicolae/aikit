@@ -113,7 +113,7 @@
       "name": "toolbox",
       "source": "./plugins/toolbox",
       "description": "Toolbox above the prompt (footer button or /toolbox) with toggles an MCP picker that restarts this session with chosen MCP profiles (a new Orca tab, or a forked terminal elsewhere) or imports auto-starting servers as profiles, and an Update plugins button. Pro View, on by default, draws the transcript in Tokyo Night: tool icons and durations, colored diffs, markdown, mermaid sequence diagrams and flowcharts, per-turn tokens and cache hit; a Setup tab installs optional tools such as mermaid-ascii.",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "category": "mods",
       "keywords": [
         "mod",
