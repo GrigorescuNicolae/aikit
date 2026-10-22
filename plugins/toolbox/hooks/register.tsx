@@ -17,6 +17,7 @@ const isOpen = atom({ plugin: 'toolbox', key: 'isOpen' } as const, false)
 const durationMs = atom({ plugin: 'toolbox', key: 'durationMs' } as const, 0)
 const activeTurn = atom({ plugin: 'toolbox', key: 'activeTurn' } as const, null)
 const answerMetrics = atom({ plugin: 'toolbox', key: 'answerMetrics' } as const, null)
+const workingMessages = atom({ plugin: 'toolbox', key: 'workingMessages' } as const, false)
 const mcp = atom({ plugin: 'toolbox', key: 'mcp' } as const, {
   loading: false, profiles: [], selected: [], active: [], permissionMode: 'auto', launch: null, applying: false, opened: false, autoStarting: [],
 } as McpState)
@@ -59,6 +60,9 @@ const TOOL_ICONS: Record<string, string> = {
 type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] }
 
 const iconFor = (tool: string) => TOOL_ICONS[tool] ?? (tool.startsWith('mcp__') ? '' : '⚙')
+
+/* Match stored message UUIDs to terminal text-block IDs. */
+const messageKey = (id: string) => id.replace(/^([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4})-[\da-f]{12}$/i, '$1-000000000000')
 
 const firstLine = (text: string) => {
   const line = text.split('\n')[0] ?? ''
@@ -251,6 +255,7 @@ export const register: Register = on => {
   on('session.append', { door: 'response' }, async ($, e, next) => {
     const result = await next(e)
     if (!e.agentId && e.message.type === 'assistant' && e.message.content.some(block => block.type === 'text' && typeof block.text === 'string' && block.text.length > 0)) {
+      if (await read($, activeTurn)) await update($, memberOf(workingMessages, { requestId: messageKey(result.uuid) }), () => true)
       await update($, activeTurn, turn => turn && ({ ...turn, messageId: result.uuid }))
     }
     return result
@@ -260,7 +265,7 @@ export const register: Register = on => {
     if (!e.agentId) {
       const turn = await read($, activeTurn)
       if (turn?.id === e.turnId && turn.messageId) {
-        await update($, memberOf(answerMetrics, { requestId: turn.messageId }), () => ({
+        await update($, memberOf(answerMetrics, { requestId: messageKey(turn.messageId) }), () => ({
           durationMs: e.durationMs,
           outputTokens: e.usage?.output_tokens,
           cacheHitPercent: e.usage && cacheHitPercent(e.usage),
@@ -475,7 +480,9 @@ export const register: Register = on => {
     if (!(await isClaudeTail($))) return next(e)
     const t = $.ui.resolve(e)
     const { Box, Text } = t
-    const metrics = await read($, memberOf(answerMetrics, e))
+    const message = { requestId: messageKey(e.requestId) }
+    const metrics = await read($, memberOf(answerMetrics, message))
+    const working = !metrics && (e.props.isSummary || await read($, memberOf(workingMessages, message)))
     const stop = metrics && STOP_LABELS[metrics.reason]
     const columns = Math.max(10, (e.viewport?.columns ?? 80) - 4)
     const drawn = await drawFlowcharts($, e.props.text).catch(() => undefined)
@@ -484,7 +491,7 @@ export const register: Register = on => {
       <Box flexDirection="column" marginTop={e.props.isFirstOfReply ? 1 : 0}>
         {e.props.isFirstOfReply && (
           <Text>
-            <Text color={GREEN} bold>▌ Claude</Text>
+            <Text color={working ? PURPLE : GREEN} bold>{working ? '▌ Claude › working' : '▌ Claude'}</Text>
             {metrics && <Text color={durationColor(metrics.durationMs)}> · {formatDuration(metrics.durationMs)}</Text>}
             {metrics?.outputTokens !== undefined && <Text color={COMMENT}> · {metrics.outputTokens.toLocaleString('en-US')} output tokens</Text>}
             {metrics?.cacheHitPercent !== undefined && <Text color={COMMENT}> · {metrics.cacheHitPercent}% cache</Text>}

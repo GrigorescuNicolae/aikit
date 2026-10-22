@@ -112,6 +112,68 @@ test('a completed turn shows API output tokens beside its own Claude header', as
   expect(texts).toContain('Claude · 12.3s · 1,234 output tokens · 4% cache')
 })
 
+test('working headers stay purple while only the final reply turns green', async ($, on) => {
+  setup(on)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('session.append', (_, e, next) => next(e))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+
+  await $.turn.start({ turnId: 'turn-1', text: 'hello' })
+  const row = (uuid: string) => $.session.append({ door: 'response', uuid, origin: { kind: 'model', model: 'claude-opus-5-5' }, message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text: uuid }] } } as never)
+  await row('progress')
+  const mounted = []
+  for (const surface of SURFACES) {
+    const progress = await $.ui.mount({ plugin: 'toolbox', surface, component: 'AssistantMessage', requestId: 'progress', props: { text: 'checking', isFirstOfReply: true } })
+    expect((await progress.findAll({ type: 'Text', text: '▌ Claude › working' })).find(t => t.props.color)?.props.color).toBe('#bb9af7')
+    const final = await $.ui.mount({ plugin: 'toolbox', surface, component: 'AssistantMessage', requestId: 'final', props: { text: 'done', isFirstOfReply: true } })
+    mounted.push({ progress, final })
+  }
+
+  await row('final')
+  for (const { final } of mounted) {
+    expect((await final.findAll({ type: 'Text', text: '▌ Claude › working' })).find(t => t.props.color)?.props.color).toBe('#bb9af7')
+  }
+  await $.turn.complete({ turnId: 'turn-1', answer: 'done', durationMs: 1200, reason: 'answer', isAborted: false })
+  await $.turn.start({ turnId: 'turn-2', text: 'next' })
+  for (const { progress, final } of mounted) {
+    expect((await progress.findAll({ type: 'Text', text: '▌ Claude › working' })).find(t => t.props.color)?.props.color).toBe('#bb9af7')
+    expect((await final.findAll({ type: 'Text', text: '▌ Claude' })).find(t => t.props.color)?.props.color).toBe('#9ece6a')
+    expect(await final.find({ type: 'Text', text: '▌ Claude › working' })).toBeUndefined()
+    expect((await progress.findAll({ type: 'Text' })).map(t => t.text).join('')).not.toContain('1.2s')
+    expect((await final.findAll({ type: 'Text' })).map(t => t.text).join('')).toContain('1.2s')
+  }
+})
+
+test('terminal block IDs resolve progress state and final metrics from stored message UUIDs', async ($, on) => {
+  setup(on)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('session.append', (_, e, next) => next(e))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const progressId = 'ab6aeec7-3710-4f9d-b86c-22a2cdd9eb17'
+  const finalId = '8c18f316-3045-4a83-9bd0-ec95c0875d81'
+  const row = (uuid: string) => $.session.append({ door: 'response', uuid, origin: { kind: 'model', model: 'claude-opus-5-5' }, message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text: 'text' }] } } as never)
+  const header = (requestId: string) => $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', requestId, props: { text: 'text', isFirstOfReply: true } })
+
+  await $.turn.start({ turnId: 'turn-1', text: 'hello' })
+  await row(progressId)
+  const progress = await header('ab6aeec7-3710-4f9d-b86c-000000000000')
+  expect((await progress.findAll({ type: 'Text', text: '▌ Claude › working' })).find(t => t.props.color)?.props.color).toBe('#bb9af7')
+  await row(finalId)
+  const final = await header('8c18f316-3045-4a83-9bd0-000000000000')
+  await $.turn.complete({ turnId: 'turn-1', answer: 'done', durationMs: 1200, reason: 'answer', isAborted: false })
+  expect((await final.findAll({ type: 'Text', text: '▌ Claude' })).find(t => t.props.color)?.props.color).toBe('#9ece6a')
+  expect((await final.findAll({ type: 'Text' })).map(t => t.text).join('')).toContain('Claude · 1.2s')
+  expect((await progress.findAll({ type: 'Text', text: '▌ Claude › working' })).find(t => t.props.color)?.props.color).toBe('#bb9af7')
+  const desktop = await $.ui.mount({ plugin: 'toolbox', surface: 'desktop', component: 'AssistantMessage', requestId: finalId, props: { text: 'done', isFirstOfReply: true } })
+  expect((await desktop.findAll({ type: 'Text' })).map(t => t.text).join('')).toContain('Claude · 1.2s')
+})
+
+test('a summary header is working even without live turn state', async ($, on) => {
+  setup(on)
+  const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props: { text: 'checking', isFirstOfReply: true, isSummary: true } })
+  expect((await ui.findAll({ type: 'Text', text: '▌ Claude › working' })).find(t => t.props.color)?.props.color).toBe('#bb9af7')
+})
+
 test('a refused turn names its category in the header', async ($, on) => {
   setup(on)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))

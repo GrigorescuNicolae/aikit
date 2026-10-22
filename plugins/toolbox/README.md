@@ -10,6 +10,8 @@
 | Edit diffs | `d` | on | Show the unified diff under each edit (Pro View only). |
 | Tool outputs | `o` | off | Show the last 10 lines of each shell call, stderr included (Pro View only). |
 
+Headers distinguish the speaker and phase: cyan `▌ You`, purple `▌ Claude › working` for progress text, and green `▌ Claude` with metrics on the final reply. A live text becomes green when its turn completes; earlier progress headers stay purple.
+
 Toggles are remembered across sessions. Turn Pro View off and the engine draws the transcript itself again.
 
 ## MCP servers
