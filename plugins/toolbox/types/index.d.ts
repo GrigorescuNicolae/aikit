@@ -38,6 +38,6 @@ export type AnswerMetrics = {
 
 declare module 'claude-code' {
   interface PluginState {
-    toolbox: { settings: Settings; isOpen: boolean; durationMs: StateFamily<number>; activeTurn: { id: string; messageId?: string } | null; answerMetrics: StateFamily<AnswerMetrics | null>; mcp: McpState; tab: ToolboxTab; setup: SetupTool[] }
+    toolbox: { settings: Settings; isOpen: boolean; durationMs: StateFamily<number>; activeTurn: { id: string; messageId?: string } | null; answerMetrics: StateFamily<AnswerMetrics | null>; workingMessages: StateFamily<boolean>; mcp: McpState; tab: ToolboxTab; setup: SetupTool[] }
   }
 }
