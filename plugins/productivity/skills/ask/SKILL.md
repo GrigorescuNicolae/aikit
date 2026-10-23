@@ -29,7 +29,7 @@ for the overview.
 
 - **Typed** — you type the slash command. Almost everything here. It will not fire on its own.
 - **Automatic** — `grilling`, `diagnosing-bugs`, `prototype`, `tdd`, `codebase-design`, `code-review`,
-  `ponytail`, `ponytail-review`, `verification-before-completion`, `to-tickets`, `humanizer`. They engage on their own
+  `ponytail`, `ponytail-review`, `verification-before-completion`, `to-tickets`, `humanizer`, `pr`, `research`, `wizard`. They engage on their own
   when the work matches. You *can* still name one to force it. Automatic drafting/editing
   never authorizes tracker writes or publication. All six factory commands are typed only;
   internal workers use role references and engineering leaf skills, not public factory skills.
@@ -45,6 +45,7 @@ for the overview.
 | "Too much text, show me" — the current topic as call trees, file trees, diffs, Mermaid, or an HTML page | `/show-me` | productivity |
 | Learn a topic properly, over many sessions | `/teach` | productivity |
 | "Something's broken — why?" A bug, a failure, a slowdown | `diagnosing-bugs` *(automatic)* | engineering |
+| Research a question against primary sources, findings saved as cited Markdown by a background agent | `research` *(automatic)* | engineering |
 
 ## Planning
 
@@ -62,6 +63,8 @@ for the overview.
 | Situation | Skill | Plugin |
 |---|---|---|
 | Implement a spec or a ticket end to end, test-first at agreed seams | `/implement` | engineering |
+| Implement a whole spec and its tickets on one integration branch, parallel subagents per ticket | `/implement-spec` | engineering |
+| Find shallow modules worth deepening, as a visual HTML report, then grill the one you pick | `/improve-codebase-architecture` | engineering |
 | Build a feature or fix a bug test-first, red → green | `tdd` *(automatic)* | engineering |
 | Write or fix code with the smallest complete change: reuse, stdlib, no unrequested abstractions | `ponytail` *(automatic)* | engineering |
 | Design or deepen a module's interface, decide where a seam goes | `codebase-design` *(automatic)* | engineering |
@@ -81,6 +84,8 @@ for the overview.
 | Implement an approved plan with separate Builder, real runner and mandatory independent review | `/factory-build` *(typed)* | factory |
 | Read-only independent review of exact target/base and scope/spec authority; no fixes or publication | `/factory-review` *(typed)* | factory |
 | Optionally improve tests in a small approved scope, TDD plus runner and own independent review | `/factory-qa` *(typed)* | factory |
+| Write a PR body: visual summary, before/after evidence, merge danger | `pr` *(automatic)* | engineering |
+| Steps only a human can do (dashboards, credentials, CI secrets, a cutover) — generate an interactive bash wizard | `wizard` *(automatic)* | engineering |
 | Explicitly publish current complete evidence through humanizer and guarded CLI, no merge | `/factory-publish` *(typed)* | factory |
 
 ## Explaining with a diagram
