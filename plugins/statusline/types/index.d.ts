@@ -8,8 +8,13 @@ export type Line = {
   folder: string
 }
 
+export type Cache = {
+  at: number
+  now: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    statusline: { line: Line | null }
+    statusline: { line: Line | null; cache: Cache | null }
   }
 }

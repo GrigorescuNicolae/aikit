@@ -96,7 +96,7 @@
       "name": "statusline",
       "source": "./plugins/statusline",
       "description": "A band above the prompt: project folder, git branch, model, session cost and a colored context-fill bar.",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "category": "mods",
       "keywords": [
         "mod",
