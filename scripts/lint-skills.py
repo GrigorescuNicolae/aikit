@@ -162,11 +162,14 @@ def check_references(skill_files: list[Path], names: dict[str, str]) -> None:
 	md_link = re.compile(r"\]\((?!https?:|#)([\w./-]+\.md)\)")
 	for path in skill_files:
 		plugin_root = path.parents[2]
+		fenced = False  # links inside a fence are templates for some other file
 		for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
 			for target in plugin_ref.findall(line):
 				if not (plugin_root / target).exists():
 					fail(f"{rel(path)}:{line_no}", f"${{CLAUDE_PLUGIN_ROOT}}/{target} -- not on disk")
-			for target in md_link.findall(line):
+			if line.lstrip().startswith(("```", "~~~")):
+				fenced = not fenced
+			for target in [] if fenced else md_link.findall(line):
 				if not (path.parent / target).exists():
 					fail(f"{rel(path)}:{line_no}", f"links to {target} -- not beside the skill")
 

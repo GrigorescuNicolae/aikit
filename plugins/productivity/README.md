@@ -13,6 +13,7 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/show-me` | Explains the current topic visually: pseudocode, call trees, file trees, diffs, Mermaid, or one focused HTML page. |
 | `/unslop` | Rewrites prose to remove AI writing tells (em dashes, emoji headings, filler, hedging), then verifies only the wording changed. |
 | `/humanizer` | Deeper rewrite of AI-sounding prose, organised by pattern (staging, rhythm by rule, inflation, formatting, chat leftovers, wrong reader), strongest tells first. Keeps every claim and adds none. |
+| `/book-to-skill` | Converts a book or document (PDF, EPUB, DOCX, HTML, Markdown, text, RTF; MOBI/AZW via Calibre) into a new agent skill of its frameworks, principles and techniques, loaded on demand chapter by chapter. Needs Python 3.9+; better extractors are offered when missing. |
 | `/wait-what` | The last answer didn't land: re-pitch it with context, short sentences, one idea each. |
 | `/communication-style` | Applies the personal CD communication profile: conclusion first, evidence, recommendations and an eight-line default limit. Explicit activation for the current conversation; no automatic loading or config changes. |
 | `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
@@ -90,6 +91,7 @@ productivity/
    │  ├─ RESOURCES-FORMAT.md
    │  ├─ LEARNING-RECORD-FORMAT.md
    │  └─ GLOSSARY-FORMAT.md
+   ├─ book-to-skill/      # SKILL.md + bundled extractor (scripts/, book_to_skill/, tools/)
    ├─ communication-style/SKILL.md
    ├─ grill-me/SKILL.md   # user-invocable entry point
    ├─ grilling/SKILL.md   # the method
@@ -103,6 +105,9 @@ productivity/
 for external writes and factory embedded prose use. Model-invocable. It overlaps
 `/unslop` on purpose while the two are compared; keep one once that is settled.
 
+`/book-to-skill` is vendored from [virgiliojr94/book-to-skill](https://github.com/virgiliojr94/book-to-skill), MIT — see
+[LICENSE-book-to-skill](LICENSE-book-to-skill). Only the skill and its runtime are copied (no tests, docs or evals);
+the one local change is a `${CLAUDE_PLUGIN_ROOT}` candidate so the extractor is found inside the installed plugin, and it is typed.
 
 `communication-style` is a local skill based on the user-provided communication profile.
 

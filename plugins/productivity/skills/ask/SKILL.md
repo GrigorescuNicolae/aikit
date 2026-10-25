@@ -44,6 +44,7 @@ for the overview.
 | "Wait, what?" — the last answer didn't land, re-pitch it plainly | `/wait-what` | productivity |
 | "Too much text, show me" — the current topic as call trees, file trees, diffs, Mermaid, or an HTML page | `/show-me` | productivity |
 | Learn a topic properly, over many sessions | `/teach` | productivity |
+| Turn a book or document into a reusable skill of its frameworks and techniques | `/book-to-skill` | productivity |
 | "Something's broken — why?" A bug, a failure, a slowdown | `diagnosing-bugs` *(automatic)* | engineering |
 | Research a question against primary sources, findings saved as cited Markdown by a background agent | `research` *(automatic)* | engineering |
 
