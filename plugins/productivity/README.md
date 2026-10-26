@@ -15,6 +15,7 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/humanizer` | Deeper rewrite of AI-sounding prose, organised by pattern (staging, rhythm by rule, inflation, formatting, chat leftovers, wrong reader), strongest tells first. Keeps every claim and adds none. |
 | `/book-to-skill` | Converts a book or document (PDF, EPUB, DOCX, HTML, Markdown, text, RTF; MOBI/AZW via Calibre) into a new agent skill of its frameworks, principles and techniques, loaded on demand chapter by chapter. Needs Python 3.9+; better extractors are offered when missing. |
 | `/wait-what` | The last answer didn't land: re-pitch it with context, short sentences, one idea each. |
+| `/explain` | Explains a bug, issue or pending decision to whoever decides: how the feature works, the bug, one real case, what the fix changes, the options. |
 | `/communication-style` | Applies the personal CD communication profile: conclusion first, evidence, recommendations and an eight-line default limit. Explicit activation for the current conversation; no automatic loading or config changes. |
 | `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
 | `/fork-worktree` | Forks this conversation into a new Orca worktree and tab with the full history; the current worktree and tab stay as they are. Requires running inside Orca. |

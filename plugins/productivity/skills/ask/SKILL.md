@@ -42,6 +42,7 @@ for the overview.
 |---|---|---|
 | "What's in this video/recording?" | `/watch` | media |
 | "Wait, what?" — the last answer didn't land, re-pitch it plainly | `/wait-what` | productivity |
+| Explain a bug or a pending decision: feature, bug, a real case, what the fix changes, options | `/explain` | productivity |
 | "Too much text, show me" — the current topic as call trees, file trees, diffs, Mermaid, or an HTML page | `/show-me` | productivity |
 | Learn a topic properly, over many sessions | `/teach` | productivity |
 | Turn a book or document into a reusable skill of its frameworks and techniques | `/book-to-skill` | productivity |
