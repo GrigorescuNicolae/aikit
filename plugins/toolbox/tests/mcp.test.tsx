@@ -38,6 +38,16 @@ function world(on: On, launch: string[] = ['claude', '--mcp-config', `${DIR}/one
         else delete data.projects[e.init!.cwd!].mcpServers[e.argv[3]!]
         files[CLAUDE_JSON] = JSON.stringify(data)
       }
+      if (e.argv[1] === 'mcp' && e.argv[2] === 'add-json') {
+        const data = JSON.parse(files[CLAUDE_JSON] ?? '{}')
+        if (data.mcpServers?.[e.argv[3]!]) return fail(`MCP server ${e.argv[3]} already exists in user config`)
+        data.mcpServers = { ...data.mcpServers, [e.argv[3]!]: JSON.parse(e.argv[4]!) }
+        files[CLAUDE_JSON] = JSON.stringify(data)
+      }
+      return ok()
+    }
+    if (e.argv[0] === 'rm') {
+      delete files[posix(e.argv[3]!)]
       return ok()
     }
     state.entered?.()
@@ -290,6 +300,45 @@ test('importing a server that is already the same profile only stops it starting
   expect(files[`${DIR}/server.json`]).toBe(CONFIG)
   expect(claude).toEqual([{ argv: ['claude', 'mcp', 'remove', 'server', '-s', 'user'], cwd: undefined }])
   expect(await panel.find({ key: 'mcp-import-0' })).toBeUndefined()
+})
+
+test('a profile starts by itself again and its file is deleted', async ($, on) => {
+  const { files, claude } = world(on)
+  const codegraph = { type: 'stdio', command: 'codegraph', args: ['serve', '--mcp'], alwaysLoad: true }
+  files[`${DIR}/codegraph.json`] = JSON.stringify({ mcpServers: { codegraph } })
+  files[CLAUDE_JSON] = JSON.stringify({ mcpServers: {} })
+  const panel = await openPanel($)
+  expect(await panel.find({ key: 'mcp-restore-0' })).toBeUndefined()
+  await panel.press({ key: 'mcp-restore-toggle' })
+  expect((await panel.find({ key: 'mcp-restore-0' }))?.text).toBe('↥ codegraph')
+  await panel.press({ key: 'mcp-restore-0' })
+  expect(claude).toEqual([{ argv: ['claude', 'mcp', 'add-json', 'codegraph', JSON.stringify(codegraph), '-s', 'user'], cwd: undefined }])
+  expect(JSON.parse(files[CLAUDE_JSON]!).mcpServers).toEqual({ codegraph })
+  expect(files[`${DIR}/codegraph.json`]).toBeUndefined()
+  expect(await panel.find({ key: 'mcp-profile-codegraph' })).toBeUndefined()
+  expect((await panel.find({ key: 'mcp-import-0' }))?.text).toBe('↧ codegraph')
+  expect(await text(panel)).toContain('codegraph starts by itself again')
+})
+
+test('restoring never overwrites a different always-on server of the same name', async ($, on) => {
+  const { files, claude } = world(on)
+  files[CLAUDE_JSON] = JSON.stringify({ mcpServers: { server: { command: 'other' } } })
+  const panel = await openPanel($)
+  await panel.press({ key: 'mcp-restore-toggle' })
+  await panel.press({ key: 'mcp-restore-0' })
+  expect(await text(panel)).toContain('server already starts by itself with another config.')
+  expect(files[`${DIR}/one.json`]).toBe(CONFIG)
+  expect(claude).toEqual([])
+})
+
+test('restoring a profile that already starts by itself only deletes the profile', async ($, on) => {
+  const { files, claude } = world(on)
+  files[CLAUDE_JSON] = JSON.stringify({ mcpServers: { server: { type: 'stdio', command: 'server' } } })
+  const panel = await openPanel($)
+  await panel.press({ key: 'mcp-restore-toggle' })
+  await panel.press({ key: 'mcp-restore-0' })
+  expect(claude).toEqual([])
+  expect(files[`${DIR}/one.json`]).toBeUndefined()
 })
 
 test('update plugins refreshes the marketplaces, updates each plugin and reports what moved', async ($, on) => {

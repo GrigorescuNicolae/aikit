@@ -2,7 +2,7 @@ import { atom, memberOf, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AutoStarting, McpState, SetupTool, Settings, ToolboxTab } from '../types'
-import { autoStarting, errorText, importServer, inspectLaunch, mcpProfiles, normalizeMcpMode, openMcpSession, profileIdentity, updatePlugins, MCP_MODES } from './mcp'
+import { autoStarting, errorText, importServer, inspectLaunch, mcpProfiles, normalizeMcpMode, openMcpSession, profileIdentity, restoreProfile, updatePlugins, MCP_MODES } from './mcp'
 
 import { markdown } from './markdown'
 import { drawFlowcharts, inspect, install, TOOLS } from './setup'
@@ -27,6 +27,8 @@ const TOOLBOX_WIDTH = 56
 const ONE_COLUMN_MAX = 5
 const tab = atom({ plugin: 'toolbox', key: 'tab' } as const, 'view' as ToolboxTab)
 const setup = atom({ plugin: 'toolbox', key: 'setup' } as const, [] as SetupTool[])
+/* the profiles to make always on stay folded until asked for */
+const restoreOpen = atom({ plugin: 'toolbox', key: 'restoreOpen' } as const, false)
 
 const TABS: { key: ToolboxTab; hotkey: string; label: string }[] = [
   { key: 'view', hotkey: 'v', label: 'View' },
@@ -196,6 +198,17 @@ async function importMcp($: EngineInterface, server: AutoStarting) {
   })
 }
 
+async function restoreMcp($: EngineInterface, name: string) {
+  await busyWith($, async () => {
+    const { launch } = await read($, mcp)
+    if (!launch) throw new Error('Open the MCP list first.')
+    await restoreProfile($, launch.profilesDir, name)
+    const [profiles, servers] = await Promise.all([mcpProfiles($, launch.profilesDir), autoStarting($)])
+    await update($, mcp, state => ({ ...state, profiles, autoStarting: servers, selected: state.selected.filter(selected => profileIdentity(selected) !== profileIdentity(name)) }))
+    return `${name} starts by itself again; restart to load it.`
+  })
+}
+
 async function refreshPlugins($: EngineInterface) {
   await busyWith($, async () => {
     const { updated, failed } = await updatePlugins($)
@@ -292,6 +305,7 @@ export const register: Register = on => {
     const current = await read($, settings)
     const servers = await read($, mcp)
     const active = await read($, tab)
+    const restoring = await read($, restoreOpen)
     const busy = await read($, activeTurn)
     const width = Math.min(TOOLBOX_WIDTH, e.props.bodyColumns || TOOLBOX_WIDTH)
     const locked = servers.applying || servers.loading
@@ -347,6 +361,12 @@ export const register: Register = on => {
             {heading('Always on · press to make a profile')}
             {servers.autoStarting.map((server, index) => control(`mcp-import-${index}`,
               `↧ ${server.name}${server.project ? ` (${server.project.split(/[\\/]/).pop()})` : ''}`, locked, () => importMcp($, server)))}
+          </Box>
+        )}
+        {servers.profiles.some(profile => !profile.error) && (
+          <Box flexDirection="column" marginTop={1}>
+            <Button key="mcp-restore-toggle" plain hotkey="e" label={`${restoring ? '▾' : '▸'} Make a profile always on`} onPress={() => update($, restoreOpen, open => !open)} />
+            {restoring && servers.profiles.filter(profile => !profile.error).map((profile, index) => control(`mcp-restore-${index}`, `↥ ${profile.name}`, locked, () => restoreMcp($, profile.name)))}
           </Box>
         )}
         <Box marginTop={1} justifyContent="space-between">

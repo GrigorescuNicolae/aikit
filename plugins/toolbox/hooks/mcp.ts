@@ -137,6 +137,28 @@ export async function importServer($: EngineInterface, dir: string, server: Auto
   if (removed.exitCode !== 0) throw new Error(removed.stderr.trim() || `claude mcp remove ${server.name} failed; the profile was written.`)
 }
 
+/* the reverse of importServer: a profile's servers start in every session again (`claude mcp add-json -s user`), then the profile is deleted */
+export async function restoreProfile($: EngineInterface, dir: string, name: string) {
+  if (!profileName(name)) throw new Error(`Unsupported profile name: ${name}`)
+  const file = `${dir}/${name}.json`
+  const servers = (JSON.parse(await $.fs.read(file)) as Record<string, any>).mcpServers
+  if (!object(servers) || Object.keys(servers).length === 0) throw new Error(`Profile ${name} has no mcpServers.`)
+  const path = `${await home($)}/.claude.json`
+  const data = await $.fs.exists(path) ? JSON.parse(await $.fs.read(path)) as Record<string, any> : {}
+  const missing = Object.entries(servers).filter(([server, config]) => {
+    const existing = data.mcpServers?.[server]
+    if (existing === undefined) return true
+    if (!object(existing) || !object(config) || canonical(existing) !== canonical(config)) throw new Error(`${server} already starts by itself with another config.`)
+    return false
+  })
+  for (const [server, config] of missing) {
+    const added = await $.process.run(['claude', 'mcp', 'add-json', server, JSON.stringify(config), '-s', 'user'], { timeoutMs: 30_000 })
+    if (added.exitCode !== 0) throw new Error(added.stderr.trim() || added.stdout.trim() || `claude mcp add-json ${server} failed.`)
+  }
+  const removed = await $.process.run(await isWindows($) ? ['powershell', '-NoProfile', '-Command', `Remove-Item -LiteralPath ${psQuote(file)}`] : ['rm', '-f', '--', file], { timeoutMs: 15_000 })
+  if (removed.exitCode !== 0) throw new Error(removed.stderr.trim() || `${name} starts by itself now, but its profile could not be deleted.`)
+}
+
 /* argv that opens claude in a new terminal window and returns at once */
 async function terminalCommand($: EngineInterface, claude: string[]) {
   if (await isWindows($)) return ['powershell', '-NoProfile', '-Command',
