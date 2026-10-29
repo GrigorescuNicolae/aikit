@@ -77,7 +77,7 @@ def parse_vtt(path: str) -> list[dict]:
         text = ' '.join(html.unescape(TAG_RE.sub('', part)).strip() for part in payload).strip()
         if text and end >= start:
             segments.append({'start': start, 'end': end, 'text': text, '_display': display})
-    return [{k: s[k] for k in ('start', 'end', 'text')} for s in _dedupe(segments)]
+    return trim_rolling([{k: s[k] for k in ('start', 'end', 'text')} for s in _dedupe(segments)])
 
 
 def _dedupe(segments: list[dict]) -> list[dict]:
@@ -92,6 +92,37 @@ def _dedupe(segments: list[dict]) -> list[dict]:
                 continue
         out.append(dict(seg))
     return out
+
+
+ROLL_GAP = 1.0  # Seconds between cues that still count as one rolling caption.
+
+
+def trim_rolling(segments: list[dict]) -> list[dict]:
+    """Rolling captions (YouTube auto-captions) repeat the previous line before
+    adding new words; keep only the words each cue adds. A short overlap is
+    trimmed only when it is a whole line, so genuine repeats ("no, no") stay."""
+    out = []
+    prev_words, prev_end = [], float('-inf')
+    for seg in segments:
+        words = seg['text'].split()
+        k = _overlap(prev_words, words) if seg['start'] <= prev_end + ROLL_GAP else 0
+        prev_words, prev_end = words, seg['end']
+        if k == len(words):
+            if out:
+                out[-1]['end'] = max(out[-1]['end'], seg['end'])
+            continue
+        out.append({'start': seg['start'], 'end': seg['end'], 'text': ' '.join(words[k:])})
+    return out
+
+
+def _overlap(a: list[str], b: list[str]) -> int:
+    """Longest run of words ending ``a`` that also starts ``b``, if it counts as a roll."""
+    for k in range(min(len(a), len(b)), 0, -1):
+        if k < 2 and k != len(a) and k != len(b):
+            break
+        if a[-k:] == b[:k]:
+            return k
+    return 0
 
 
 def filter_range(segments: list[dict], start_seconds: float | None, end_seconds: float | None) -> list[dict]:

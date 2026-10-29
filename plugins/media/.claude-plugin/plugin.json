@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "media",
   "displayName": "Media",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Media skills for Claude Code. Currently: /watch — let Claude watch a video (frames + transcript).",
   "author": {
     "name": "Grigorescu Nicolae",

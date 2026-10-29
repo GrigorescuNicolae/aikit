@@ -114,11 +114,15 @@ def select_caption(info: dict, language: str = 'auto') -> dict | None:
             keys = sorted((k for k in keys if matches(k)), key=lambda k: (k != target, k != f'{target}-orig', k))
         if keys:
             key = keys[0]
-            # Auto mode must prefer original ASR to translated/dubbed metadata.
+            # Auto mode must prefer original ASR to translated/dubbed metadata. With
+            # auto-dubbing there are several -orig tracks; keep the matched language's.
             if kind == 'automatic' and language == 'auto' and originals:
-                key = originals[0]
+                lang = key.removesuffix('-orig').split('-')[0]
+                same = [k for k in originals if k.removesuffix('-orig').split('-')[0] == lang]
+                key = same[0] if same else originals[0] if len(originals) == 1 else key
             base = key.removesuffix('-orig')
-            provenance = 'original' if original and base.split('-')[0] == original.split('-')[0] else 'unknown'
+            spoken = original or (target if key.endswith('-orig') else None)
+            provenance = 'original' if spoken and base.split('-')[0] == str(spoken).split('-')[0] else 'unknown'
             if language != 'auto' and original and base.split('-')[0] != original.split('-')[0]:
                 provenance = 'requested translation'
             return {'key': key, 'language': base, 'kind': kind, 'provenance': provenance}

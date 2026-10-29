@@ -15,7 +15,7 @@
       "name": "media",
       "source": "./plugins/media",
       "description": "Media skills for Claude Code. Currently: /watch \u2014 let Claude watch a video (frames + transcript).",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "media",
       "keywords": [
         "media",

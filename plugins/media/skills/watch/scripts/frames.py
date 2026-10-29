@@ -526,7 +526,8 @@ def extract_scene_or_uniform(
     dedup: bool = True,
 ) -> tuple[list[dict], dict]:
     """Prefer scene selection, falling back to uniform only when the video is
-    effectively static (fewer than ``SCENE_MIN_FRAMES`` detected shots).
+    effectively static (fewer than ``SCENE_MIN_FRAMES`` distinct shots after
+    near-duplicates are dropped).
 
     Scene cuts are detected across the *whole* range (uncapped), near-identical
     frames are dropped (:func:`dedupe_perceptual`, unless ``dedup`` is False),
@@ -546,8 +547,11 @@ def extract_scene_or_uniform(
         end_seconds=end_seconds,
     )
     scene_count = len(scene_frames)
-    if scene_count >= SCENE_MIN_FRAMES:
-        deduped, n_dropped = dedupe_perceptual(scene_frames) if dedup else (scene_frames, 0)
+    deduped, n_dropped = (dedupe_perceptual(scene_frames) if dedup and scene_count >= SCENE_MIN_FRAMES
+                          else (scene_frames, 0))
+    # Judge "static" after dedup: a talking head with a few repeated cuts
+    # otherwise collapses to a couple of frames across the whole video.
+    if len(deduped) >= SCENE_MIN_FRAMES:
         cap = len(deduped) if max_frames is None else max_frames
         selected = _even_sample(deduped, cap)
         return selected, {
