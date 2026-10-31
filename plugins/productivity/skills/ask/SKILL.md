@@ -122,6 +122,7 @@ languages it applies only the structural rules and reports which ones it skipped
 | Situation | Skill | Plugin |
 |---|---|---|
 | Apply the personal communication profile: concise, conclusion first, evidence-backed recommendations | `/communication-style` | productivity |
+| Check a decision, a message for non-developers, or a new project for the blind spots of a DC profile: adoption, tone, follow-through | `/blindspot` | productivity |
 | Branch this conversation into a new Orca tab, keep this one as it is | `/fork-tab` | productivity |
 | Branch this conversation into a new Orca worktree + tab, keep this one as it is | `/fork-worktree` | productivity |
 | Nothing here fits — is there a public skill for it? | `find-skills` (installed separately, not part of aikit) | — |

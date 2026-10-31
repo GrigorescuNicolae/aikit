@@ -17,6 +17,7 @@ Productivity skills for Claude Code. Skills that change how you work with Claude
 | `/wait-what` | The last answer didn't land: re-pitch it with context, short sentences, one idea each. |
 | `/explain` | Explains a bug, issue or pending decision to whoever decides: how the feature works, the bug, one real case, what the fix changes, the options. |
 | `/communication-style` | Applies the personal CD communication profile: conclusion first, evidence, recommendations and an eight-line default limit. Explicit activation for the current conversation; no automatic loading or config changes. |
+| `/blindspot` | Adversarial check from the opposite DISC profile (I/S): at most three concrete adoption, tone, follow-through or pace risks in a decision, a message for non-developers, or a new project, each with a mitigation, plus a verdict. Typed. |
 | `/fork-tab` | Forks this conversation into a new Orca tab with the full history; this tab stays as it is. Outside Orca it prints the `claude --resume … --fork-session` command. |
 | `/fork-worktree` | Forks this conversation into a new Orca worktree and tab with the full history; the current worktree and tab stay as they are. Requires running inside Orca. |
 
@@ -94,6 +95,7 @@ productivity/
    │  └─ GLOSSARY-FORMAT.md
    ├─ book-to-skill/      # SKILL.md + bundled extractor (scripts/, book_to_skill/, tools/)
    ├─ communication-style/SKILL.md
+   ├─ blindspot/SKILL.md
    ├─ grill-me/SKILL.md   # user-invocable entry point
    ├─ grilling/SKILL.md   # the method
    └─ to-questionnaire/SKILL.md
@@ -111,6 +113,7 @@ for external writes and factory embedded prose use. Model-invocable. It overlaps
 the one local change is a `${CLAUDE_PLUGIN_ROOT}` candidate so the extractor is found inside the installed plugin, and it is typed.
 
 `communication-style` is a local skill based on the user-provided communication profile.
+`blindspot` is a local skill: the opposite-profile (I/S) check for the same DC profile.
 
 The original teaching and planning skills are vendored from [mattpocock/skills](https://github.com/mattpocock/skills) (`skills/productivity/`), MIT licensed — see [LICENSE-upstream](LICENSE-upstream). Write-ups: [teach](https://www.aihero.dev/skills-teach), [grill-me](https://www.aihero.dev/skills-grill-me), [to-questionnaire](https://www.aihero.dev/skills-to-questionnaire).
 
