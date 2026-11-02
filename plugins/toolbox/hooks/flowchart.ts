@@ -2,11 +2,11 @@ import { renderMermaidASCII } from './vendor/beautiful-mermaid'
 import { COMMENT, FOREGROUND, ORANGE } from './palette'
 import type { Segment } from './sequence'
 
-const HEADER = /^\s*(?:flowchart|graph)\b/
+const HEADER = /^\s*(?:flowchart|graph|stateDiagram(?:-v2)?|classDiagram|erDiagram)\b/
 const SGR = /\x1b\[([\d;]*)m/g
 const THEME = { fg: FOREGROUND, border: COMMENT, corner: COMMENT, line: ORANGE, arrow: ORANGE }
 
-/** A mermaid flowchart laid out by beautiful-mermaid, or undefined when the library refuses it; the caller checks the width. */
+/** A flowchart, state, class or ER diagram laid out by beautiful-mermaid; the caller checks the width. */
 export function flowchart(source: string): Segment[][] | undefined {
   if (!HEADER.test(source.replace(/^\s*\n/, ''))) return undefined
   let drawn: string

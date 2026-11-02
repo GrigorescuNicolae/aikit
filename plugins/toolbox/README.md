@@ -6,7 +6,7 @@
 
 | Toggle | Key | Default | What it does |
 |--------|-----|---------|--------------|
-| Pro View | `p` | **on** | Redraws the transcript in Tokyo Night: one line per tool call with a Nerd Font icon, its summary, `+/-` counts and duration; task rows; markdown, code blocks on a background, diffs colored by line, mermaid `sequenceDiagram`s and `flowchart`s drawn as diagrams; a `You` / `Claude` header with turn duration, output tokens, cache hit and stop reason. |
+| Pro View | `p` | **on** | Redraws the transcript in Tokyo Night: one line per tool call with a Nerd Font icon, its summary, `+/-` counts and duration; task rows; markdown, code blocks on a background, diffs colored by line, mermaid `sequenceDiagram`, `flowchart`/`graph`, `stateDiagram`/`stateDiagram-v2`, `classDiagram` and `erDiagram` blocks drawn as diagrams; a `You` / `Claude` header with turn duration, output tokens, cache hit and stop reason. |
 | Edit diffs | `d` | on | Show the unified diff under each edit (Pro View only). |
 | Tool outputs | `o` | off | Show the last 10 lines of each shell call, stderr included (Pro View only). |
 
@@ -38,7 +38,8 @@ Optional tools the toolbox uses when they are on the machine, each with its stat
 | [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii) | Pro View draws mermaid `flowchart`s with it: clearer loops and edge labels than the built-in renderer | Downloads the latest release into `~/.claude/toolbox/bin`; a copy on `PATH` is used too |
 
 Without it, flowcharts fall back to the built-in renderer below. A flowchart runs the binary once per session (about 10 ms), then is redrawn from memory.
-A flowchart wider than the transcript stays as source, its label saying how wide it would be.
+State, class and ER diagrams always use the built-in renderer; no external tool is needed.
+A diagram wider than the transcript stays as source, its label saying how wide it would be.
 
 ## Install
 
@@ -50,7 +51,7 @@ Develop: `claude plugin test ./plugins/toolbox`, live with `claude --plugin-dir 
 
 ## Credits
 
-Without mermaid-ascii, flowcharts are laid out by [beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid) 1.1.3 (MIT),
+State, class and ER diagrams, and flowcharts without mermaid-ascii, are laid out by [beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid) 1.1.3 (MIT),
 bundled with [entities](https://github.com/fb55/entities) (BSD-2-Clause) as one local file,
 `hooks/vendor/beautiful-mermaid.js`: a hooks module cannot load npm packages. Only `renderMermaidASCII`
 is kept; the ELK layout engine it uses for SVG is stubbed out. Sequence diagrams stay on our own

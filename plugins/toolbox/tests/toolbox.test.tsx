@@ -484,6 +484,60 @@ test('on draws a mermaid flowchart as a diagram, not as Code', async ($, on) => 
   expect((await ui.findAll({ type: 'Text' })).some(node => node.text.includes('scrie testul'))).toBe(true)
 })
 
+const EXTRA_DIAGRAMS = [
+  ...['stateDiagram', 'stateDiagram-v2'].map(header => ({
+    header,
+    source: `${header}\n  [*] --> Idle\n  Idle --> Running: start\n  Running --> [*]`,
+    fragments: ['Idle', 'Running', 'start', '▼'],
+  })),
+  {
+    header: 'classDiagram',
+    source: 'classDiagram\n  class Animal {\n    +String name\n    +speak()\n  }\n  class Dog\n  Animal <|-- Dog',
+    fragments: ['Animal', 'Dog', '+name: String', '+speak', '△'],
+  },
+  {
+    header: 'erDiagram',
+    source: 'erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  CUSTOMER {\n    int id PK\n    string name\n  }\n  ORDER {\n    int id PK\n  }',
+    fragments: ['CUSTOMER', 'ORDER', 'PK int id', 'string name', 'places', '○╟'],
+  },
+]
+
+for (const { header, source, fragments } of EXTRA_DIAGRAMS) {
+  test(`${header} draws its labels and relationships without ANSI escapes`, () => {
+    const rows = flowchart(source)
+    expect(rows).toBeDefined()
+    const drawing = (rows ?? []).map(row => row.map(s => s.text).join('')).join('\n')
+    for (const fragment of fragments) expect(drawing).toContain(fragment)
+    expect(drawing).not.toContain('\x1b')
+    expect(rows?.flat().some(s => s.color === '#c0caf5')).toBe(true)
+  })
+
+  for (const installed of [false, true]) {
+    test(`on draws ${header} on both surfaces with mermaid-ascii installed=${installed}, without invoking it`, async ($, on) => {
+      setup(on)
+      const runs = machine(on, { installed })
+      for (const surface of SURFACES) {
+        const text = ['```mermaid', source, '```'].join('\n')
+        const ui = await $.ui.mount({ plugin: 'toolbox', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true } as never, viewport: { columns: 160, rows: 40 } } as never)
+        const drawing = (await ui.findAll({ type: 'Text' })).map(node => node.text).join('\n')
+        for (const fragment of fragments) expect(drawing).toContain(fragment)
+        expect(await ui.find({ type: 'Text', text: new RegExp(`^${header}$`) })).toBeUndefined()
+        expect(await ui.find({ type: 'Code' })).toBeUndefined()
+        await ui.unmount()
+      }
+      expect(runs).toHaveLength(0)
+    })
+  }
+
+  test(`${header} too wide for the viewport stays as source with a width label`, async ($, on) => {
+    setup(on)
+    const text = ['```mermaid', source, '```'].join('\n')
+    const ui = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'AssistantMessage', props: { text, isFirstOfReply: true } as never, viewport: { columns: 8, rows: 40 } } as never)
+    expect((await ui.findAll({ type: 'Text' })).some(node => /^mermaid · too wide to draw \(\d+ > \d+ columns\)$/.test(node.text))).toBe(true)
+    expect(await ui.find({ type: 'Text', text: new RegExp(`^${header}$`) })).toBeDefined()
+  })
+}
+
 const GROOFF = '┌─────┐\n│ API │\n└──┬──┘\n   ▼\n┌─────┐\n│ log │\n└─────┘\n'
 
 function machine(on: On, { installed }: { installed: boolean }) {
