@@ -1,6 +1,6 @@
 {
   "name": "vendor-workbench",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Local aikit vendor skill workbench: check, diff, merge, skip and lint",
   "types": "./types/index.d.ts",
   "author": {

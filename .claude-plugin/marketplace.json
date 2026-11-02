@@ -130,7 +130,7 @@
       "name": "vendor-workbench",
       "source": "./plugins/vendor-workbench",
       "description": "Developer-only vendor skill workbench; install only in the aikit checkout",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "mods",
       "keywords": [
         "vendor",

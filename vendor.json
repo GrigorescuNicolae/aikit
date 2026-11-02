@@ -39,7 +39,7 @@
 			"mode": "merge",
 			"from": "skills/productivity/grilling",
 			"to": "plugins/productivity/skills/grilling",
-			"sha": "49dd158d1076134a641b33efb035946536778336"
+			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
 		},
 		"grill-me": {
 			"source": "mattpocock",
@@ -81,7 +81,7 @@
 			"mode": "watch",
 			"from": "pstack/skills/unslop",
 			"to": "plugins/productivity/skills/unslop",
-			"sha": "d73344bee8cf22e53b9d5f4cf5749d38ba38c174"
+			"sha": "99b609a72323b70204eab407c622f436e858e112"
 		},
 		"wait-what": {
 			"source": "mattpocock",
@@ -158,14 +158,14 @@
 			"mode": "merge",
 			"from": "skills/engineering/code-review",
 			"to": "plugins/engineering/skills/code-review",
-			"sha": "49dd158d1076134a641b33efb035946536778336"
+			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
 		},
 		"codebase-design": {
 			"source": "mattpocock",
 			"mode": "merge",
 			"from": "skills/engineering/codebase-design",
 			"to": "plugins/engineering/skills/codebase-design",
-			"sha": "49dd158d1076134a641b33efb035946536778336"
+			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
 		},
 		"humanizer": {
 			"source": "blader",
@@ -200,14 +200,14 @@
 			"mode": "merge",
 			"from": "skills/engineering/implement-spec",
 			"to": "plugins/engineering/skills/implement-spec",
-			"sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2"
+			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
 		},
 		"improve-codebase-architecture": {
 			"source": "mattpocock",
 			"mode": "merge",
 			"from": "skills/engineering/improve-codebase-architecture",
 			"to": "plugins/engineering/skills/improve-codebase-architecture",
-			"sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2"
+			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
 		},
 		"pr": {
 			"source": "mattpocock",
@@ -221,7 +221,7 @@
 			"mode": "merge",
 			"from": "skills/engineering/research",
 			"to": "plugins/engineering/skills/research",
-			"sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2"
+			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
 		},
 		"wizard": {
 			"source": "mattpocock",
