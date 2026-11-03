@@ -138,6 +138,8 @@ def _result_from_inspector(
     )
 
     structure = utils_module.detect_structure(text)
+    if hasattr(utils_module, "apply_pdf_outline"):
+        structure = utils_module.apply_pdf_outline(structure, str(input_path))
     print(
         f"  chapters: {structure['chapters_detected']} "
         f"({structure['chapters_method']})"
@@ -163,6 +165,7 @@ def _result_from_inspector(
         "filename": input_path.name,
         "format": "pdf",
         "extraction_method": "pdf-inspector",
+        "fallback_reason": None,
         "file_size_mb": round(file_size_mb, 2),
         "sha256": file_sha256,
         "pages": pages,

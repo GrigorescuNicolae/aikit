@@ -32,7 +32,7 @@
       "name": "productivity",
       "source": "./plugins/productivity",
       "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /book-to-skill (turn a book into a skill), /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /explain (a bug or decision, for whoever decides), /communication-style (personal communication profile), /blindspot (I/S adversarial check of a decision, message or project), /fork-tab (fork the conversation into an Orca tab), /fork-worktree (fork the conversation into a new Orca worktree and tab).",
-      "version": "0.4.7",
+      "version": "0.4.8",
       "category": "productivity",
       "keywords": [
         "productivity",
@@ -130,7 +130,7 @@
       "name": "vendor-workbench",
       "source": "./plugins/vendor-workbench",
       "description": "Developer-only vendor skill workbench; install only in the aikit checkout",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "mods",
       "keywords": [
         "vendor",

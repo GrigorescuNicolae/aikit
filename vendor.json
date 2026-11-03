@@ -235,7 +235,7 @@
 			"mode": "merge",
 			"from": "SKILL.md",
 			"to": "plugins/productivity/skills/book-to-skill/SKILL.md",
-			"sha": "a24e62f4d8caf2ee433f6e48d9073800f56f906e",
+			"sha": "e7bb659d3261491c8b28793dcb9102fa64a46c22",
 			"files": {
 				"scripts": "plugins/productivity/skills/book-to-skill/scripts",
 				"book_to_skill": "plugins/productivity/skills/book-to-skill/book_to_skill",

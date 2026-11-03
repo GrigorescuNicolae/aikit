@@ -6,7 +6,7 @@ selected skill. Selecting a skill with changes loads its diff as a readable view
 edits under their Markdown section; **Raw diff** shows the patch). **Check for updates** is the
 only network fetch; **Apply update** (merge), **Mark as reviewed** (skip) and **Lint skills**.
 Close it with Escape, the Close button, or the frame’s ×. It does nothing on session startup, refuses use outside the aikit repository, and
-requires a loaded diff and a confirmation before Apply update or Mark as reviewed. The workbench invokes
+always shows Apply update and Mark as reviewed for a skill with upstream changes (with a warning when the diff is only partly shown) and asks for confirmation before either. The workbench invokes
 `../../scripts/vendor-sync.py` and `../../scripts/lint-skills.py`; those remain the
 source of truth and work independently in a terminal or CI.
 

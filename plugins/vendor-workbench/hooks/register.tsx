@@ -54,7 +54,6 @@ async function run($: EngineInterface, action: string, name?: string) {
       : ['python3', script(root, 'vendor-sync.py'), action, ...(action === 'status' ? ['--json'] : name ? [name] : [])]
     const result = await $.process.run(cmd, { cwd: root, timeoutMs: action === 'fetch' ? 180000 : 90000 })
     const truncated = result.isStdoutTruncated || result.isStderrTruncated ? '\n[output truncated]' : ''
-    if (result.isStdoutTruncated && action === 'diff') throw new Error('Diff output was truncated; inspect it in the terminal before any merge or skip.')
     if (result.exitCode !== 0) {
       await update($, state, old => ({ ...old, error: (result.stderr || result.stdout || `Exit ${result.exitCode}`) + truncated, busy: false }))
       return
@@ -86,7 +85,7 @@ async function run($: EngineInterface, action: string, name?: string) {
 async function choose($: EngineInterface, action: 'merge' | 'skip') {
   const current = await read($, state)
   const row = current.skills.find(item => item.name === current.selected)
-  if (!row || current.busy || !current.checked || !current.diff || current.diff.includes('[diff clipped;') || current.diff.includes('[output truncated]') || row.commits === 0) return
+  if (!row || current.busy || !current.checked || row.commits === 0) return
   if (action === 'merge' && row.mode !== 'merge') return
   try {
     const label = action === 'merge' ? `Apply update to ${row.name}` : `Mark ${row.name} as reviewed`
@@ -213,8 +212,8 @@ export const register: Register = on => {
     const rows = [...s.skills].sort((a, b) => b.commits - a.commits)
     const nameWidth = Math.max(10, ...s.skills.map(row => row.name.length)) + 2
     const anyDrift = s.skills.some(row => row.commits > 0)
-    const reviewable = !s.busy && !!sel && sel.commits > 0 && !!s.diff
-      && !s.diff.includes('[diff clipped;') && !s.diff.includes('[output truncated]')
+    const reviewable = !s.busy && !!sel && sel.commits > 0
+    const partial = !s.diff || s.diff.includes('[diff clipped;') || s.diff.includes('[output truncated]')
 
     const rawDiff = <Box paddingX={1} backgroundColor={CODE_BG} flexDirection="column">
       {s.diff.split('\n').slice(0, 400).map((line, i) => <Text key={`d${i}`} color={line.startsWith('+') ? GREEN : line.startsWith('-') ? RED : line.startsWith('@@') ? CYAN : COMMENT}>{line || ' '}</Text>)}
@@ -246,8 +245,9 @@ export const register: Register = on => {
     }
 
     const decide = () => {
-      if (!reviewable || !sel) return <Text color={COMMENT}>{s.busy ? 'Loading changes…' : 'Changes could not be shown in full; review them in the terminal.'}</Text>
+      if (!reviewable || !sel) return s.busy ? <Text color={COMMENT}>Loading changes…</Text> : null
       return <Box flexDirection="column">
+        {partial && <Text color={YELLOW}>Only part of the diff is shown; the full patch is in `python3 scripts/vendor-sync.py diff {sel.name}`.</Text>}
         <Box gap={2}>
           {sel.mode === 'merge' && <Button key="merge" label="Apply update" variant="primary" onPress={() => void choose($, 'merge')} />}
           <Button key="skip" label="Mark as reviewed" onPress={() => void choose($, 'skip')} />

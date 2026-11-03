@@ -66,11 +66,11 @@ test('/vendor selects the drifted skill and shows its changes before Apply', asy
   expect(await ui.find({ key: 'merge' })).toBeDefined()
 })
 
-test('no Apply without a diff', async ($, on) => {
+test('Apply and Mark as reviewed stay available without a full diff', async ($, on) => {
   setup(on, REPO, { diffFails: true })
   const ui = await open($)
-  expect(await ui.find({ key: 'merge' })).toBeUndefined()
-  expect(await ui.find({ key: 'skip' })).toBeUndefined()
+  expect(await ui.find({ key: 'merge' })).toBeDefined()
+  expect(await ui.find({ key: 'skip' })).toBeDefined()
 })
 
 test('Check for updates is explicit and reloads the diff', async ($, on) => {
