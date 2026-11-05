@@ -8,7 +8,7 @@ const THEME = { fg: FOREGROUND, border: COMMENT, corner: COMMENT, line: ORANGE, 
 
 /** A flowchart, state, class or ER diagram laid out by beautiful-mermaid; the caller checks the width. */
 export function flowchart(source: string): Segment[][] | undefined {
-  if (!HEADER.test(source.replace(/^\s*\n/, ''))) return undefined
+  if (!HEADER.test(source.replace(/^(?:\s*(?:%%.*)?\n)*/, ''))) return undefined
   let drawn: string
   try {
     drawn = renderMermaidASCII(source, { colorMode: 'truecolor', theme: THEME, paddingX: 3, paddingY: 2, boxBorderPadding: 0 })

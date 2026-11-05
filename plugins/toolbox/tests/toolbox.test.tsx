@@ -461,6 +461,10 @@ test('flowchart draws boxes, a decision, labelled edges and arrowheads in the pa
   expect(rows?.flat().find(s => s.text.includes('▼'))?.color).toBe('#ff9e64')
 })
 
+test('flowchart reads past an init directive and comments above the header', () => {
+  expect(flowchart(`%%{init: {"theme": "base"}}%%\n%% note\n\n${FLOW}`)).toBeDefined()
+})
+
 test('flowchart leaves other diagrams to the highlighter', () => {
   expect(flowchart('sequenceDiagram\n  A->>B: hi')).toBeUndefined()
 })
