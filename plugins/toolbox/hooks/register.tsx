@@ -1,9 +1,10 @@
 import { atom, memberOf, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AutoStarting, McpState, SetupTool, Settings, ToolboxTab } from '../types'
+import type { AutoStarting, McpState, SetupTool, Settings, ToolboxTab, ToolCallGroup } from '../types'
 import { autoStarting, errorText, importServer, inspectLaunch, mcpProfiles, normalizeMcpMode, openMcpSession, profileIdentity, restoreProfile, updatePlugins, MCP_MODES } from './mcp'
 
+import { factoryBand, movesFactory, refreshFactory, startFactory } from './factory'
 import { markdown } from './markdown'
 import { drawFlowcharts, inspect, install, TOOLS } from './setup'
 import { BLUE, CYAN, GREEN, RED, PURPLE, YELLOW, ORANGE, COMMENT, FOREGROUND, HIGHLIGHT, CODE_BG } from './palette'
@@ -12,12 +13,18 @@ const STORE_KEY = 'settings'
 const OUTPUT_MAX_LINES = 10
 const SLASH_COMMAND = /^(\/[\w:-]+)(?:\s+([\s\S]*))?$/
 
-const settings = atom({ plugin: 'toolbox', key: 'settings' } as const, { claudeTail: true, diffs: true, outputs: false })
+const settings = atom({ plugin: 'toolbox', key: 'settings' } as const, { claudeTail: true, diffs: true, outputs: false, factory: false })
 const isOpen = atom({ plugin: 'toolbox', key: 'isOpen' } as const, false)
 const durationMs = atom({ plugin: 'toolbox', key: 'durationMs' } as const, 0)
 const activeTurn = atom({ plugin: 'toolbox', key: 'activeTurn' } as const, null)
 const answerMetrics = atom({ plugin: 'toolbox', key: 'answerMetrics' } as const, null)
 const workingMessages = atom({ plugin: 'toolbox', key: 'workingMessages' } as const, false)
+const toolGroup = atom({ plugin: 'toolbox', key: 'toolGroup' } as const, null)
+const groupOf = atom({ plugin: 'toolbox', key: 'groupOf' } as const, null)
+const groupOpen = atom({ plugin: 'toolbox', key: 'groupOpen' } as const, false)
+const callRun = atom({ plugin: 'toolbox', key: 'callRun' } as const, null)
+/* the group the model's next call joins; text or a new turn closes it */
+const openGroup = atom({ plugin: 'toolbox', key: 'openGroup' } as const, null as string | null)
 const mcp = atom({ plugin: 'toolbox', key: 'mcp' } as const, {
   loading: false, profiles: [], selected: [], active: [], permissionMode: 'auto', launch: null, applying: false, opened: false, autoStarting: [],
 } as McpState)
@@ -41,7 +48,11 @@ const TOGGLES: { key: keyof Settings; hotkey: string; label: string }[] = [
   { key: 'claudeTail', hotkey: 'p', label: 'Pro View' },
   { key: 'diffs', hotkey: 'd', label: 'Edit diffs' },
   { key: 'outputs', hotkey: 'o', label: 'Tool outputs' },
+  { key: 'factory', hotkey: 'f', label: 'Factory' },
 ]
+
+/* the toggles that only change Pro View's drawing */
+const PRO_VIEW_ONLY: (keyof Settings)[] = ['diffs', 'outputs']
 
 const SUMMARY_KEYS = ['file_path', 'command', 'pattern', 'path', 'description', 'url', 'query', 'skill']
 
@@ -135,10 +146,44 @@ const tail = (text: string) => {
   return { cut: Math.max(0, lines.length - OUTPUT_MAX_LINES), lines: lines.slice(-OUTPUT_MAX_LINES) }
 }
 
+/* calls that ask the person something stand alone and close the group before them */
+const UNGROUPED = new Set(['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'])
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const times = (n: number) => (n === 1 ? 'once' : `${n} times`)
+
+/* what a group's line says each kind of call did, in the order the kinds first ran */
+type Category = { tools: string[]; phrase: (n: number) => string; byFile?: true }
+const CATEGORIES: Category[] = [
+  { tools: ['Read'], phrase: n => `read ${plural(n, 'file')}`, byFile: true },
+  { tools: ['Grep', 'Glob'], phrase: n => `searched ${times(n)}` },
+  { tools: ['Bash', 'BashOutput', 'PowerShell'], phrase: n => `ran ${plural(n, 'command')}` },
+  { tools: ['Edit', 'Write', 'NotebookEdit'], phrase: n => `edited ${plural(n, 'file')}`, byFile: true },
+  { tools: ['WebSearch'], phrase: n => `searched the web ${times(n)}` },
+  { tools: ['WebFetch'], phrase: n => `fetched ${plural(n, 'page')}` },
+  { tools: ['Agent', 'Task'], phrase: n => `ran ${plural(n, 'agent')}` },
+]
+const OTHER: Category = { tools: [], phrase: n => `used ${plural(n, 'tool')}` }
+
+const groupPhrase = (group: ToolCallGroup) => {
+  const counts = new Map<Category, Set<string>>()
+  for (const call of group.calls) {
+    const category = CATEGORIES.find(c => c.tools.includes(call.tool)) ?? OTHER
+    const seen = counts.get(category) ?? new Set<string>()
+    seen.add(category.byFile && call.file ? call.file : call.id)
+    counts.set(category, seen)
+  }
+  const parts = [...counts].map(([category, seen]) => category.phrase(seen.size))
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? ''
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 const isClaudeTail = async ($: EngineInterface) => (await read($, settings)).claudeTail
 
 async function toggle($: EngineInterface, key: keyof Settings) {
-  await $.store.set(STORE_KEY, await update($, settings, current => ({ ...current, [key]: !current[key] })))
+  const next = await update($, settings, current => ({ ...current, [key]: !current[key] }))
+  await $.store.set(STORE_KEY, next)
+  if (key === 'factory' && next.factory) void refreshFactory($)
 }
 
 async function openMcp($: EngineInterface) {
@@ -238,6 +283,138 @@ async function applyMcp($: EngineInterface) {
   })
 }
 
+/* Text from the model closes the open group; each tool call joins it, or opens one */
+async function groupCalls($: EngineInterface, content: ReadonlyArray<{ type: string; [field: string]: unknown }>) {
+  for (const block of content) {
+    if (block.type === 'text' && typeof block.text === 'string' && /\S/.test(block.text)) {
+      await update($, openGroup, () => null)
+      continue
+    }
+    if (block.type !== 'tool_use' || typeof block.id !== 'string' || typeof block.name !== 'string') continue
+    const id = block.id
+    if (UNGROUPED.has(block.name)) {
+      await update($, openGroup, () => null)
+      continue
+    }
+    /* a call already grouped (a reload reads the transcript again) keeps its group */
+    const known = await read($, memberOf(groupOf, { requestId: id }))
+    if (known) {
+      await update($, openGroup, () => known)
+      continue
+    }
+    const file = (block.input as { file_path?: unknown } | undefined)?.file_path
+    const call = { id, tool: block.name, summary: summarize(block.input), file: typeof file === 'string' ? file : undefined }
+    const groupId = (await read($, openGroup)) ?? id
+    await update($, openGroup, () => groupId)
+    await update($, memberOf(toolGroup, { requestId: groupId }), group => ({ calls: [...(group?.calls ?? []), call] }))
+    await update($, memberOf(groupOf, { requestId: id }), () => groupId)
+  }
+}
+
+/* Calls made before this load (a resumed session, a reload) are grouped from the transcript */
+async function groupHistory($: EngineInterface) {
+  const messages = await $.session.messages({ as: 'api' })
+  if (!Array.isArray(messages)) return
+  await update($, openGroup, () => null)
+  for (const message of messages as ReadonlyArray<{ role: string; content: unknown }>) {
+    const content = Array.isArray(message.content) ? message.content as { type: string; [field: string]: unknown }[] : []
+    if (message.role === 'assistant') {
+      await groupCalls($, content)
+      continue
+    }
+    /* a prompt closes the group; tool results (and the reminders riding on them) do not */
+    if (!content.some(block => block.type === 'tool_result')) {
+      await update($, openGroup, () => null)
+      continue
+    }
+    for (const block of content) {
+      if (block.type !== 'tool_result' || block.is_error !== true || typeof block.tool_use_id !== 'string') continue
+      await update($, memberOf(callRun, { requestId: block.tool_use_id }), run => run ?? { endedAt: 0, isErrored: true })
+    }
+  }
+}
+
+type CallView = { id?: string; tool: string; input: unknown; output?: unknown; isRunning: boolean; isErrored: boolean; isInterrupted: boolean }
+type Elements = ReturnType<EngineInterface['ui']['resolve']>
+
+/* one call as one line: icon, tool, summary, duration, +/- counts, status */
+async function callLine($: EngineInterface, { Text }: Elements, { id, tool, input, output, isRunning, isErrored, isInterrupted }: CallView) {
+  const summary = summarize(input)
+  const hunks = hunksOf(output)
+  const ms = id ? await read($, memberOf(durationMs, { requestId: id })) : 0
+  return (
+    <Text>
+      <Text color={BLUE}>{iconFor(tool)} {tool}</Text>
+      {summary.length > 0 && <Text color={COMMENT}> {summary}</Text>}
+      {!isRunning && ms >= 100 && <Text color={durationColor(ms)}> · {formatDuration(ms)}</Text>}
+      {hunks.length > 0 && (
+        <Text>
+          {' '}<Text color={GREEN}>+{countLines(hunks, '+')}</Text> <Text color={RED}>-{countLines(hunks, '-')}</Text>
+        </Text>
+      )}
+      {isRunning && <Text color={YELLOW}> ⏳ running</Text>}
+      {isInterrupted && <Text color={YELLOW}> ⊘</Text>}
+      {!isRunning && !isInterrupted && (isErrored
+        ? <Text color={RED}> ✗ {typeof output === 'string' ? firstLine(output) : ''}</Text>
+        : <Text color={GREEN}> ✓</Text>)}
+    </Text>
+  )
+}
+
+/* the group a call belongs to, when it has one and the row draws compact */
+async function groupFor($: EngineInterface, id: string | undefined) {
+  if (!id) return undefined
+  const groupId = await read($, memberOf(groupOf, { requestId: id }))
+  if (!groupId) return undefined
+  const group = await read($, memberOf(toolGroup, { requestId: groupId }))
+  if (!group) return undefined
+  return { groupId, group, isOpen: await read($, memberOf(groupOpen, { requestId: groupId })) }
+}
+
+/* the group's own line: what it did, the call running now, how it ended, how long it took */
+async function groupLine($: EngineInterface, { Box, Button, Text }: Elements, groupId: string, group: ToolCallGroup, isOpen: boolean) {
+  const runs = await Promise.all(group.calls.map(call => read($, memberOf(callRun, { requestId: call.id }))))
+  const running = group.calls.find((_, index) => runs[index] && runs[index]!.endedAt === undefined)
+  const failed = runs.some(run => run?.isErrored)
+  /* a failure read from the transcript has no times */
+  const timed = runs.filter(run => run?.startedAt !== undefined)
+  const started = timed.map(run => run!.startedAt!)
+  const ended = timed.flatMap(run => (run!.endedAt !== undefined ? [run!.endedAt] : []))
+  const ms = !running && started.length > 0 && ended.length > 0 ? Math.max(...ended) - Math.min(...started) : 0
+  return (
+    <Box>
+      <Button key={`group-${groupId}`} plain onPress={() => update($, memberOf(groupOpen, { requestId: groupId }), open => !open)}>
+        <Text color={COMMENT}>{isOpen ? '▾' : '▸'} </Text>
+        <Text color={FOREGROUND}>{groupPhrase(group)}</Text>
+      </Button>
+      <Text>
+        {running
+          ? <Text color={YELLOW}> ⏳ {iconFor(running.tool)} {running.tool}{running.summary ? ` ${running.summary}` : ''}</Text>
+          : failed ? <Text color={RED}> ✗</Text> : <Text color={GREEN}> ✓</Text>}
+        {ms >= 100 && <Text color={durationColor(ms)}> · {formatDuration(ms)}</Text>}
+      </Text>
+    </Box>
+  )
+}
+
+/* A call in a group: the first draws the group's line, the rest show while it is open or when they failed */
+async function drawCall($: EngineInterface, elements: Elements, call: CallView, isExpanded: boolean) {
+  const { Box } = elements
+  const line = await callLine($, elements, call)
+  const found = isExpanded ? undefined : await groupFor($, call.id)
+  if (!found) return line
+  const { groupId, group, isOpen } = found
+  const isLeader = group.calls[0]?.id === call.id
+  const shown = isOpen || call.isErrored
+  if (!isLeader && !shown) return <Box />
+  return (
+    <Box flexDirection="column">
+      {isLeader && await groupLine($, elements, groupId, group, isOpen)}
+      {shown && <Box paddingLeft={2}>{line}</Box>}
+    </Box>
+  )
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -245,6 +422,9 @@ export const register: Register = on => {
     await update($, settings, current => ({ ...current, ...stored }))
     await update($, mcp, state => ({ ...state, permissionMode: normalizeMcpMode(state.permissionMode), applying: false, opened: false, loading: false, notice: undefined }))
     await $.command.register({ name: 'toolbox', description: 'Open or close the toolbox' })
+    await groupHistory($).catch(() => undefined)
+    await startFactory($, e.cwd)
+    if ((await read($, settings)).factory) void refreshFactory($)
     return started
   })
 
@@ -257,6 +437,7 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     if (e.agentId) return next(e)
     await update($, activeTurn, () => ({ id: e.turnId }))
+    await update($, openGroup, () => null)
     try {
       return await next(e)
     } catch (error) {
@@ -271,6 +452,7 @@ export const register: Register = on => {
       if (await read($, activeTurn)) await update($, memberOf(workingMessages, { requestId: messageKey(result.uuid) }), () => true)
       await update($, activeTurn, turn => turn && ({ ...turn, messageId: result.uuid }))
     }
+    if (!e.agentId && e.message.type === 'assistant') await groupCalls($, e.message.content)
     return result
   })
 
@@ -293,16 +475,35 @@ export const register: Register = on => {
 
   on('tool.call', async ($, e, next) => {
     const startedAt = await $.clock.now()
-    const ran = await next(e)
-    const ms = (await $.clock.now()) - startedAt
+    const run = memberOf(callRun, { requestId: e.tool_use_id })
+    if (!e.agentId) await update($, run, () => ({ startedAt }))
+    let ran
+    try {
+      ran = await next(e)
+    } catch (error) {
+      const endedAt = await $.clock.now()
+      if (!e.agentId) await update($, run, current => current && ({ ...current, endedAt, isErrored: true }))
+      throw error
+    }
+    const endedAt = await $.clock.now()
+    const ms = endedAt - startedAt
+    if (!e.agentId) await update($, run, current => current && ({ ...current, endedAt, isErrored: ran.deny !== undefined || ran.isError === true }))
     if (ms >= 100) await update($, memberOf(durationMs, { requestId: e.tool_use_id }), () => ms)
+    if (e.tool === 'Bash' && movesFactory(e.command) && (await read($, settings)).factory) void refreshFactory($)
     return ran
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey || !(await read($, isOpen))) return next(e)
-    const { Box, Button, Text } = $.ui.resolve(e)
+    if (e.props.hasSurvey) return next(e)
+    const elements = $.ui.resolve(e)
+    const { Box, Button, Text } = elements
     const current = await read($, settings)
+    const factory = current.factory ? await factoryBand($, elements) : undefined
+    if (!(await read($, isOpen))) {
+      if (!factory) return next(e)
+      const below = await next(e)
+      return <Box flexDirection="column">{factory}{below}</Box>
+    }
     const servers = await read($, mcp)
     const active = await read($, tab)
     const restoring = await read($, restoreOpen)
@@ -324,7 +525,7 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {TOGGLES.map(({ key, hotkey, label }) => (
           <Box justifyContent="space-between">
-            <Text color={FOREGROUND} dimColor={key !== 'claudeTail' && !current.claudeTail}>{label}</Text>
+            <Text color={FOREGROUND} dimColor={PRO_VIEW_ONLY.includes(key) && !current.claudeTail}>{label}</Text>
             <Button key={key} hotkey={hotkey} plain label={current[key] ? '● On' : '○ Off'} onPress={() => toggle($, key)} />
           </Box>
         ))}
@@ -419,6 +620,7 @@ export const register: Register = on => {
     const below = await next(e)
     return (
       <Box flexDirection="column">
+        {factory}
         <Box justifyContent="flex-end">
           <Box flexDirection="column" width={width} borderStyle="round" borderColor={COMMENT} paddingX={1}>
             <Box justifyContent="space-between">
@@ -526,46 +728,33 @@ export const register: Register = on => {
     )
   })
 
-  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) =>
-    (await isClaudeTail($)) ? next({ ...e, props: { ...e.props, isExpanded: true } }) : next(e),
-  )
+  /* The engine's own fold (reads, searches) is drawn call by call, so its calls join our groups; ctrl+o unfolds it */
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    if (!(await isClaudeTail($))) return next(e)
+    if (e.props.isExpanded) return next(e)
+    const elements = $.ui.resolve(e)
+    const { Box } = elements
+    const rows = await Promise.all(e.props.calls.map(call => drawCall($, elements, { ...call, id: call.tool_use_id }, false)))
+    return <Box flexDirection="column">{rows}</Box>
+  })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     if (!(await isClaudeTail($))) return next(e)
-    const { Text } = $.ui.resolve(e)
-    const { tool, input, output, isRunning, isErrored, isInterrupted } = e.props
-    const summary = summarize(input)
-    const hunks = hunksOf(output)
-    const ms = await read($, memberOf(durationMs, e))
-
-    return (
-      <Text>
-        <Text color={BLUE}>{iconFor(tool)} {tool}</Text>
-        {summary.length > 0 && <Text color={COMMENT}> {summary}</Text>}
-        {!isRunning && ms >= 100 && <Text color={durationColor(ms)}> · {formatDuration(ms)}</Text>}
-        {hunks.length > 0 && (
-          <Text>
-            {' '}<Text color={GREEN}>+{countLines(hunks, '+')}</Text> <Text color={RED}>-{countLines(hunks, '-')}</Text>
-          </Text>
-        )}
-        {isRunning && <Text color={YELLOW}> ⏳ running</Text>}
-        {isInterrupted && <Text color={YELLOW}> ⊘</Text>}
-        {!isRunning && !isInterrupted && (isErrored
-          ? <Text color={RED}> ✗ {typeof output === 'string' ? firstLine(output) : ''}</Text>
-          : <Text color={GREEN}> ✓</Text>)}
-      </Text>
-    )
+    return drawCall($, $.ui.resolve(e), { ...e.props, id: e.props.tool_use_id ?? e.requestId }, e.props.isExpanded === true)
   })
 
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
     const current = await read($, settings)
     if (!current.claudeTail) return next(e)
     const { Box, Code, Text } = $.ui.resolve(e)
+    const found = e.props.isExpanded ? undefined : await groupFor($, e.props.tool_use_id ?? e.requestId)
+    if (found && !found.isOpen && !e.props.isErrored) return <Box />
+    const indent = found ? 4 : 2
     const hunks = hunksOf(e.props.output)
 
     if (hunks.length > 0) {
       return current.diffs
-        ? <Box paddingLeft={2}><Code format="diff" source={unifiedDiff(hunks)} /></Box>
+        ? <Box paddingLeft={indent}><Code format="diff" source={unifiedDiff(hunks)} /></Box>
         : <Box />
     }
 
@@ -573,7 +762,7 @@ export const register: Register = on => {
     if (streams.length === 0) return <Box />
 
     return (
-      <Box flexDirection="column" paddingLeft={2}>
+      <Box flexDirection="column" paddingLeft={indent}>
         {streams.map(stream => {
           const { cut, lines } = tail(stream.text)
           return (

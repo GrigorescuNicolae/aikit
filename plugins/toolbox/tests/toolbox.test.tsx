@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'claude-code/testing'
+import { describe, expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
@@ -616,4 +616,253 @@ test('on draws a typed slash command on one compact line', async ($, on) => {
   expect(texts).toContain('❯ /media:watch')
   expect(texts).toContain(' https://example.com')
   expect(texts).not.toContain('▌ You')
+})
+
+/* a swamp repo at /repo with one factory run waiting on the owner at showcase; less of it when asked */
+function factoryRepo(on: On, has: { repo?: boolean; factory?: boolean; run?: boolean } = {}) {
+  const { repo = true, factory = true, run = true } = has
+  const runs: string[][] = []
+  const json = (value: unknown) => ({ value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '' } })
+  on('process.run' as never, ((_$: unknown, e: { argv: string[] }) => {
+    runs.push(e.argv)
+    const [bin, ...args] = e.argv
+    if (bin === 'sh' && e.argv[3] === 'sh') return { value: { exitCode: repo ? 0 : 1, stdout: repo ? '/repo' : '', stderr: '' } }
+    if (bin === 'ls') return factory ? { value: { exitCode: 0, stdout: 'dbh-factory.yaml\n', stderr: '' } } : { value: { exitCode: 2, stdout: '', stderr: 'No such file' } }
+    if (bin === 'git') return { value: { exitCode: 0, stdout: 'Owner\n', stderr: '' } }
+    if (bin !== 'swamp') return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    if (args[0] === 'model' && args[1] === 'get') return json({ globalArguments: { stages: [
+      { id: 'planning' }, { id: 'showcase', transitions: [{ name: 'approve', gates: [{ type: 'human-approval', config: { id: 'result-approval' } }] }] },
+      { id: 'done', terminal: true }, { id: 'aborted', terminal: true },
+    ] } })
+    const predicate = args[0] === 'data' ? args[2] ?? '' : ''
+    if (predicate.includes('state-')) return json({ results: !run ? [] : [{ workItem: 'issue-9', stageId: 'showcase', cycles: { planning: 1, showcase: 1 } }] })
+    if (predicate.includes('status-')) return json({ results: [{ stage: { cycle: 1, maxCycles: 5 }, transitions: [{ name: 'approve', gates: [{ type: 'human-approval', pass: false }] }] }] })
+    if (predicate.includes('journal-')) return json({ results: [{ at: '2026-11-07T10:00:00Z', summary: "Advanced 'approve': planning → showcase" }] })
+    return json({})
+  }) as never)
+  on('session.start', () => ({ cwd: '/repo/web' }) as never)
+  on('command.register', (_, e) => ({ value: { command: e.name } }) as never)
+  on('prompt.submit' as never, ((_$: unknown, e: { text: string }) => { runs.push(['prompt', e.text]); return { drop: 'test' } }) as never)
+  on('ui.toast' as never, (() => ({ value: undefined })) as never)
+  return runs
+}
+
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0)) }
+
+test('the Factory toggle shows the run above the prompt, and Approve records the owner\'s call', async ($, on) => {
+  setup(on)
+  const runs = factoryRepo(on)
+  await $.session.start({ cwd: '/repo/web', surface: 'terminal' } as never)
+
+  const band = await openToolbox($)
+  expect((await band.find({ key: 'factory' }))?.text).toContain('Off')
+  expect((await band.findAll({ type: 'Text' })).some(node => node.text.includes('Factory · '))).toBe(false)
+
+  await band.press({ key: 'factory' })
+  await settle()
+  const texts = (await band.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts).toContain('issue-9')
+  expect(texts.some(text => text.includes('Your call: result-approval'))).toBe(true)
+  expect(texts).not.toContain('aborted')
+
+  await band.press({ key: 'factory-approve:result-approval' })
+  await settle()
+  const approve = runs.find(argv => argv[0] === 'swamp' && argv.includes('approve'))
+  expect(approve).toContain('gateId=result-approval')
+  expect(approve).toContain('actor=Owner')
+  expect(runs.find(argv => argv[0] === 'prompt')?.[1]).toContain('approved result-approval for issue-9')
+})
+
+test('with the toolbox closed, the Factory band stays above the prompt', async ($, on) => {
+  on('ui.render', () => ENGINE as never)
+  factoryRepo(on)
+  mock.store(on, { settings: { factory: true } })
+  await $.session.start({ cwd: '/repo/web', surface: 'terminal' } as never)
+  await settle()
+
+  const band = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', ...BAND })
+  expect((await band.findAll({ type: 'Text' })).map(node => node.text)).toContain('issue-9')
+  expect(await band.find({ key: 'claudeTail' })).toBeUndefined()
+  expect(await band.find({ key: 'engine' })).toBeDefined()
+})
+
+async function factoryOn($: Parameters<TestBody>[0], on: On, has: Parameters<typeof factoryRepo>[1]) {
+  on('ui.render', () => ENGINE as never)
+  const runs = factoryRepo(on, has)
+  mock.store(on, { settings: { factory: true } })
+  await $.session.start({ cwd: '/repo/web', surface: 'terminal' } as never)
+  await settle()
+  return { runs, band: await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', ...BAND }) }
+}
+
+test('a factory with no run yet shows every stage it would run', async ($, on) => {
+  const { band } = await factoryOn($, on, { run: false })
+  const texts = (await band.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts).toContain('dbh-factory')
+  expect(texts.some(text => text.includes('no run yet'))).toBe(true)
+  for (const stage of ['planning', 'showcase', 'done']) expect(texts).toContain(stage)
+  expect(texts).not.toContain('aborted')
+  expect(await band.find({ key: 'factory-build' })).toBeUndefined()
+})
+
+for (const repo of [true, false]) {
+  test(`${repo ? 'a swamp repo without a factory' : 'a folder without swamp'} says no factory here and asks Claude to build one`, async ($, on) => {
+    const { band, runs } = await factoryOn($, on, { repo, factory: false })
+    const texts = (await band.findAll({ type: 'Text' })).map(node => node.text)
+    expect(texts).toContain('No factory here')
+    expect(texts.some(text => text.includes(repo ? 'has no factory' : 'not a swamp repo'))).toBe(true)
+    expect(runs.some(argv => argv[0] === 'swamp')).toBe(false)
+
+    await band.press({ key: 'factory-build' })
+    const prompt = runs.find(argv => argv[0] === 'prompt')?.[1] ?? ''
+    expect(prompt).toContain('software-factory')
+    expect(prompt.includes('swamp repo init')).toBe(!repo)
+  })
+}
+
+describe('tool call groups', () => {
+  const MODEL = { kind: 'model', model: 'claude-opus-5-5' }
+  const use = (id: string, name: string, input: Record<string, unknown> = {}) => ({ type: 'tool_use', id, name, input })
+  const call = (id: string, tool: string, input: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
+    ({ tool_use_id: id, tool, input, isRunning: false, isErrored: false, isInterrupted: false, ...extra })
+
+  function groups(on: On) {
+    setup(on)
+    on('turn.start', (_, e) => ({ turnId: e.turnId }))
+    on('session.append', (_, e, next) => next(e))
+  }
+
+  const append = ($: Parameters<TestBody>[0], uuid: string, content: unknown[]) =>
+    $.session.append({ door: 'response', uuid, origin: MODEL, message: { type: 'assistant', role: 'assistant', content } } as never)
+  const row = ($: Parameters<TestBody>[0], props: ReturnType<typeof call>) =>
+    $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'ToolUse', requestId: props.tool_use_id, props: props as never })
+  const textOf = async (ui: { findAll: (q: { type: string }) => Promise<{ text: string }[]> }) => (await ui.findAll({ type: 'Text' })).map(t => t.text).join('')
+
+  test('consecutive calls fold into one line under the first, saying what they did', async ($, on) => {
+    groups(on)
+    await $.turn.start({ turnId: 'turn-1', text: 'research' })
+    await append($, 'm1', [use('a', 'WebSearch', { query: 'x' }), use('b', 'WebSearch', { query: 'y' })])
+    await append($, 'm2', [use('c', 'Agent', { description: 'read reviews' }), use('d', 'Read', { file_path: 'a.ts' }), use('e', 'Read', { file_path: 'a.ts' })])
+
+    const first = await textOf(await row($, call('a', 'WebSearch', { query: 'x' })))
+    expect(first).toContain('▸ Searched the web 2 times, ran 1 agent and read 1 file')
+    expect(first).not.toContain(' x')
+    for (const id of ['b', 'c', 'd']) expect(await textOf(await row($, call(id, 'Read')))).toBe('')
+  })
+
+  test('a press unfolds the group into its rows, a second folds it', async ($, on) => {
+    groups(on)
+    await $.turn.start({ turnId: 'turn-1', text: 'go' })
+    await append($, 'm1', [use('a', 'Bash', { command: 'ls' }), use('b', 'Grep', { pattern: 'todo' })])
+    const first = await row($, call('a', 'Bash', { command: 'ls' }))
+    const second = await row($, call('b', 'Grep', { pattern: 'todo' }))
+
+    await first.press({ key: 'group-a' })
+    expect(await textOf(first)).toContain('▾ Ran 1 command and searched once')
+    expect(await textOf(first)).toContain('Bash ls')
+    expect(await textOf(second)).toContain('Grep todo')
+
+    await first.press({ key: 'group-a' })
+    expect(await textOf(first)).not.toContain('Bash ls')
+    expect(await textOf(second)).toBe('')
+  })
+
+  test('text from the model and a new turn each start a new group', async ($, on) => {
+    groups(on)
+    await $.turn.start({ turnId: 'turn-1', text: 'go' })
+    await append($, 'm1', [use('a', 'Read', { file_path: 'a.ts' })])
+    await append($, 'm2', [{ type: 'text', text: 'Now the tests.' }])
+    await append($, 'm3', [use('b', 'Read', { file_path: 'b.ts' })])
+    await $.turn.start({ turnId: 'turn-2', text: 'again' })
+    await append($, 'm4', [use('c', 'Read', { file_path: 'c.ts' })])
+
+    for (const id of ['a', 'b', 'c']) expect(await textOf(await row($, call(id, 'Read')))).toContain('Read 1 file')
+  })
+
+  test('a failed call shows under its folded group, and the line ends in ✗', async ($, on) => {
+    groups(on)
+    mock.clock(on)
+    on('tool.call', (_, e) => (e.tool_use_id === 'b' ? { result: 'no such file', isError: true } : { result: {} }) as never)
+    await $.turn.start({ turnId: 'turn-1', text: 'go' })
+    await append($, 'm1', [use('a', 'Read', { file_path: 'a.ts' }), use('b', 'Read', { file_path: 'b.ts' })])
+    await $.tool.call({ tool: 'Read', file_path: 'a.ts', tool_use_id: 'a' } as never)
+    await $.tool.call({ tool: 'Read', file_path: 'b.ts', tool_use_id: 'b' } as never)
+
+    expect(await textOf(await row($, call('a', 'Read', { file_path: 'a.ts' })))).toContain('Read 2 files ✗')
+    expect(await textOf(await row($, call('b', 'Read', { file_path: 'b.ts' }, { isErrored: true, output: 'no such file' })))).toContain('✗ no such file')
+  })
+
+  test('the line names the call running now, then how long the group took', async ($, on) => {
+    groups(on)
+    const clock = mock.clock(on)
+    let finish = () => {}
+    on('tool.call', async () => {
+      await clock.advance(2_000)
+      await new Promise<void>(resolve => { finish = resolve })
+      await clock.advance(1_500)
+      return { result: {} } as never
+    })
+    await $.turn.start({ turnId: 'turn-1', text: 'go' })
+    await append($, 'm1', [use('a', 'Bash', { command: 'npm test' })])
+    const first = await row($, call('a', 'Bash', { command: 'npm test' }, { isRunning: true }))
+    const running = $.tool.call({ tool: 'Bash', command: 'npm test', tool_use_id: 'a' } as never)
+    await clock.advance(0)
+
+    expect(await textOf(first)).toMatch(/Ran 1 command ⏳ \S+ Bash npm test/)
+    finish()
+    await running
+    expect(await textOf(first)).toContain('Ran 1 command ✓ · 3.5s')
+  })
+
+  test('a folded group hides its diffs; ctrl+o draws every call in full', async ($, on) => {
+    groups(on)
+    await $.turn.start({ turnId: 'turn-1', text: 'go' })
+    await append($, 'm1', [use('toolu_1', 'Edit', EDIT.input)])
+    const result = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'ToolResult', requestId: 'toolu_1', props: EDIT as never })
+    expect(await result.find({ type: 'Code' })).toBeUndefined()
+    await result.unmount()
+
+    const expanded = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'ToolResult', requestId: 'toolu_1', props: { ...EDIT, isExpanded: true } as never })
+    expect(await expanded.find({ type: 'Code' })).toBeDefined()
+    const flat = await textOf(await row($, { ...call('toolu_1', 'Edit', EDIT.input), isExpanded: true } as never))
+    expect(flat).toContain('Edit D:\\Repo\\a.ts')
+    expect(flat).not.toContain('Edited 1 file')
+  })
+
+  test("the engine's own fold draws its calls into the group", async ($, on) => {
+    groups(on)
+    await $.turn.start({ turnId: 'turn-1', text: 'go' })
+    await append($, 'm1', [use('a', 'Read', { file_path: 'a.ts' }), use('b', 'Glob', { pattern: '*.ts' }), use('c', 'Bash', { command: 'ls' })])
+    const props = { calls: [call('a', 'Read', { file_path: 'a.ts' }), call('b', 'Glob', { pattern: '*.ts' })], isActive: false, isExpanded: false, isCallsOnly: true }
+    const fold = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'ToolGroup', props: props as never })
+    expect(await textOf(fold)).toContain('Read 1 file, searched once and ran 1 command')
+    expect(await textOf(fold)).not.toContain('*.ts')
+    expect(await textOf(await row($, call('c', 'Bash', { command: 'ls' })))).toBe('')
+
+    const unfolded = await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', component: 'ToolGroup', props: { ...props, isExpanded: true } as never })
+    expect(await unfolded.find({ key: 'engine' })).toBeDefined()
+  })
+
+  test('a session that starts on a transcript groups the calls already in it, once', async ($, on) => {
+    groups(on)
+    on('session.start', () => ({ cwd: 'D:\\Repo' }) as never)
+    on('command.register', (_, e) => ({ value: { command: e.name } }) as never)
+    const reminder = { type: 'text', text: '<system-reminder>x</system-reminder>' }
+    on('session.messages', () => ({ value: [
+      { role: 'user', content: [{ type: 'text', text: 'go' }] },
+      { role: 'assistant', content: [use('a', 'Read', { file_path: 'a.ts' })] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: 'ok' }, reminder] },
+      { role: 'assistant', content: [use('b', 'Bash', { command: 'ls' })] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'b', content: 'boom', is_error: true }] },
+      { role: 'user', content: [{ type: 'text', text: 'again' }] },
+      { role: 'assistant', content: [use('c', 'Read', { file_path: 'c.ts' })] },
+    ] }) as never)
+
+    await $.session.start({ cwd: 'D:\\Repo', surface: 'terminal' } as never)
+    await $.session.start({ cwd: 'D:\\Repo', surface: 'terminal' } as never)
+
+    expect(await textOf(await row($, call('a', 'Read')))).toContain('Read 1 file and ran 1 command ✗')
+    expect(await textOf(await row($, call('b', 'Bash')))).toBe('')
+    expect(await textOf(await row($, call('c', 'Read')))).toContain('Read 1 file ✓')
+  })
 })
