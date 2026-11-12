@@ -171,8 +171,8 @@
 			"source": "blader",
 			"mode": "merge",
 			"from": "SKILL.md",
-			"to": "plugins/productivity/skills/humanizer",
-			"sha": "225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8"
+			"to": "plugins/productivity/skills/humanizer/SKILL.md",
+			"sha": "b48c832f0f809c1b5658edbb838c2521b72f2413"
 		},
 		"verification-before-completion": {
 			"source": "obra",
