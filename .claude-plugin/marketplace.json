@@ -56,7 +56,7 @@
       "name": "engineering",
       "source": "./plugins/engineering",
       "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec writes a spec issue; model-invocable to-tickets drafts verifiable/integrable slices for an approved tracker or factory publication; /implement works a spec or ticket test-first; /implement-spec builds a whole spec on one integration branch with parallel subagents; /improve-codebase-architecture reports deepening opportunities as HTML; pr, research and wizard fire on their own (PR bodies, cited research notes, human-only setup wizards); /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit and /ponytail-debt report on a whole repo.",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "category": "development",
       "keywords": [
         "engineering",
@@ -113,7 +113,7 @@
       "name": "toolbox",
       "source": "./plugins/toolbox",
       "description": "Toolbox above the prompt (footer button or /toolbox) with toggles an MCP picker that restarts this session with chosen MCP profiles (a new Orca tab, or a forked terminal elsewhere) imports auto-starting servers as profiles or makes a profile auto-start again, and an Update plugins button. Pro View, on by default, draws the transcript in Tokyo Night: tool calls folded into one clickable line per group, tool icons and durations, colored diffs, markdown, mermaid sequence, flowchart, state, class and ER diagrams, per-turn tokens and cache hit; a Setup tab installs optional tools such as mermaid-ascii.",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "category": "mods",
       "keywords": [
         "mod",

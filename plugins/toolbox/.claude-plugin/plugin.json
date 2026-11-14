@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "toolbox",
   "displayName": "Toolbox",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Toolbox above the prompt (footer button or /toolbox) with toggles an MCP picker that restarts this session with chosen MCP profiles (a new Orca tab, or a forked terminal elsewhere) imports auto-starting servers as profiles or makes a profile auto-start again, and an Update plugins button. Pro View, on by default, draws the transcript in Tokyo Night: tool calls folded into one clickable line per group, tool icons and durations, colored diffs, markdown, mermaid sequence, flowchart, state, class and ER diagrams, per-turn tokens and cache hit; a Setup tab installs optional tools such as mermaid-ascii.",
   "author": {
     "name": "Grigorescu Nicolae",

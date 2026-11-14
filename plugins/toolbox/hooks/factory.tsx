@@ -19,6 +19,7 @@ type Def = {
 }
 type StatusTransition = {
   name: string
+  to: string
   cycleLimitBlocked?: boolean
   gates?: { type: string; pass: boolean }[]
 }
@@ -81,7 +82,8 @@ async function readRun($: Engine, name: string, def: Def, st: { workItem: string
     cycle = s?.stage.cycle ?? cycle
     maxCycles = s?.stage.maxCycles ?? maxCycles
     for (const t of s?.transitions ?? []) {
-      if (t.cycleLimitBlocked) waiting.push({ id: `cycle-override:${st.stageId}`, transition: t.name })
+      // The limit belongs to the stage the move enters, and so does its override.
+      if (t.cycleLimitBlocked) waiting.push({ id: `cycle-override:${t.to}`, transition: t.name })
       const failing = (t.gates ?? []).filter(g => !g.pass)
       // The owner decides only where a human gate is all that holds the move; global moves (abort) are left out.
       if (failing.length === 0 || failing.some(g => g.type !== 'human-approval')) continue

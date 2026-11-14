@@ -3,7 +3,7 @@ name: retro
 disable-model-invocation: true
 description: Retrospective over a session or recent work — find what the agent got wrong or had to be told twice, and turn each into an automated check, a written convention, or a navigation pointer so it does not happen again. Use at the end of a long session, after a review, or weekly over recent commits.
 argument-hint: "[session [<id>] | pr <number> | week — omit for the current session]"
-allowed-tools: ["Bash(git diff:*)", "Bash(git log:*)", "Bash(git status:*)", "Bash(git show:*)", "Bash(gh pr view:*)", "Bash(gh api:*)", "Read", "Glob", "Grep", "Edit", "Write", "AskUserQuestion"]
+allowed-tools: ["Bash(git diff:*)", "Bash(git log:*)", "Bash(git status:*)", "Bash(git show:*)", "Bash(gh pr view:*)", "Bash(gh api:*)", "Bash(python3:*)", "Read", "Glob", "Grep", "Edit", "Write", "AskUserQuestion"]
 ---
 
 # Retro — Never Make the Same Correction Twice
@@ -14,25 +14,18 @@ correction the user or a reviewer had to make is a candidate for a fix that land
 
 ## 1. Collect evidence
 
-By `$ARGUMENTS`:
+By `$ARGUMENTS`. Use the deterministic collector for everything except the current
+in-memory conversation:
 
-- **empty / `session`** — this conversation: every place the user corrected, rejected,
-  or re-explained something; every edit reverted; every failing check the agent hit
-  more than once; every file it searched for before finding.
-- **`session <id>`** or a description of a past session — read its log on this machine:
-  `~/.claude/projects/<cwd with / replaced by ->/<id>.jsonl` (subagent logs sit in
-  `<id>/subagents/`). If the user only describes it, list that directory by date and
-  confirm which one. Look for the same signals as above: user corrections, tool results
-  with `"is_error":true`, repeated commands, long searches.
-- **`pr <number>`** — the PR's review comments plus its diff. On GitHub:
-  `gh pr view <number> --comments` and `gh api repos/{owner}/{repo}/pulls/<number>/comments`.
-  Elsewhere, ask the user to paste the comments.
-- **`week`** — `git log --since="7 days ago"` for reverts, fix-up commits, and commit
-  messages that say "fix review", plus the review comments of PRs merged that week if
-  `gh` can reach them.
+- **empty / `session`** — this conversation: corrections, reverts, repeated failures,
+  long searches. Collect directly; no script can see it.
+- **`session <id>`** — `python3 "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/retro_collect.py" session --id <id>`
+  (`--list` to pick an id; reads `.jsonl` + subagents).
+- **`pr <number>`** — `python3 "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/retro_collect.py" pr <number>`
+- **`week`** — `python3 "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/retro_collect.py" week [--since ...] [--limit N]`
+  (no session/tool data; Tool economy/Navigation need `session`)
 
-Keep only items with evidence — a quote, a `file:line`, a commit, a comment link. No
-evidence, no finding.
+Keep only items with evidence. No evidence, no finding.
 
 ## 2. Classify each finding — cheapest enforcement wins
 
