@@ -106,6 +106,7 @@ understanding something *now*; `/mermaid` and `/d2` produce a diagram that is ke
 |---|---|---|
 | Prose reads as AI-generated — em dashes, emoji, bold everywhere | `/unslop` | productivity |
 | Rewrite AI-sounding prose by pattern without adding/dropping facts; embedded item/PR cleanup never grants write approval | `humanizer` *(automatic or typed)* | productivity |
+| The app's screens explain too much: cut useless UI text, shorten labels, toasts, empty states (list first, then apply) | `/ui-text-fix` | ui |
 
 `/unslop` is a wording pass, not a review: it rewrites prose in place and verifies
 that tables, tags and code came out unchanged. It is English-first — on other

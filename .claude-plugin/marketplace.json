@@ -32,7 +32,7 @@
       "name": "productivity",
       "source": "./plugins/productivity",
       "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /book-to-skill (turn a book into a skill), /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /explain (a bug or decision, for whoever decides), /communication-style (personal communication profile), /blindspot (I/S adversarial check of a decision, message or project), /fork-tab (fork the conversation into an Orca tab), /fork-worktree (fork the conversation into a new Orca worktree and tab).",
-      "version": "0.4.9",
+      "version": "0.4.10",
       "category": "productivity",
       "keywords": [
         "productivity",
@@ -87,6 +87,21 @@
         "flowchart",
         "architecture",
         "visualization"
+      ],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
+    },
+    {
+      "name": "ui",
+      "source": "./plugins/ui",
+      "description": "UI skills for Claude Code: cut useless UI text (explanations, repetition, long labels and toasts), list first, apply what is approved.",
+      "version": "0.1.0",
+      "category": "development",
+      "keywords": [
+        "ui",
+        "design",
+        "frontend"
       ],
       "author": {
         "name": "Grigorescu Nicolae"

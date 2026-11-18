@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "productivity",
   "displayName": "Productivity",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /book-to-skill (turn a book into a skill), /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /communication-style (personal communication profile), /blindspot (I/S adversarial check of a decision, message or project), /fork-tab (fork the conversation into an Orca tab), /fork-worktree (fork the conversation into a new Orca worktree and tab).",
   "author": {
     "name": "Grigorescu Nicolae",

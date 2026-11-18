@@ -24,6 +24,7 @@ Then browse and install:
 | [media](plugins/media) | Give Claude eyes and ears on video. | `/watch` |
 | [diagrams](plugins/diagrams) | Diagrams in one house style: Markdown-native or polished PNG/SVG. | `/mermaid` · `/d2` |
 | [engineering](plugins/engineering) | Debugging, prototyping, test-first implementation, design, review, retrospectives. | `diagnosing-bugs` · `prototype` · `tdd` · `codebase-design` · `code-review` · `ponytail` · `ponytail-review` · `verification-before-completion` *(automatic)* · `/to-spec` · `/to-tickets` · `/implement` · `/ponytail-audit` · `/ponytail-debt` · `/retro` |
+| [ui](plugins/ui) | Cut useless UI text: explanations, repetition, long labels and toasts. Lists first, applies what you approve. | `/ui-text-fix` |
 | [factory](plugins/factory) | Explicit manual activities for one item/idea; Build includes independent review, QA is optional, Publish is separate. Selector recommends only; never merges. | `/factory` · `/factory-plan` · `/factory-investigate` · `/factory-build` · `/factory-review` · `/factory-qa` · `/factory-publish` *(all typed)* |
 
 Not sure which one? Install `productivity` and run `/ask`.
