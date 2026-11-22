@@ -9,7 +9,7 @@
 | Pro View | `p` | **on** | Redraws the transcript in Tokyo Night: tool calls folded into [groups](#tool-call-groups), each call one line with a Nerd Font icon, its summary, `+/-` counts and duration; task rows; markdown, code blocks on a background, diffs colored by line, mermaid `sequenceDiagram`, `flowchart`/`graph`, `stateDiagram`/`stateDiagram-v2`, `classDiagram` and `erDiagram` blocks drawn as diagrams; a `You` / `Claude` header with turn duration, output tokens, cache hit and stop reason. |
 | Edit diffs | `d` | on | Show the unified diff under each edit of an unfolded group (Pro View only). |
 | Tool outputs | `o` | off | Show the last 10 lines of each shell call, stderr included (Pro View only). |
-| Factory | `f` | off | A band above the prompt, open toolbox or not, with the current [swamp](https://github.com/swamp-club/swamp) [software factory](#factory) run. |
+| Factory | `f` | off | A band above the prompt, open toolbox or not, with what the [swamp](https://github.com/swamp-club/swamp) [stagecraft factories](#factory) wait on you for. |
 
 Headers distinguish the speaker and phase: cyan `▌ You`, purple `▌ Claude › working` for progress text, and green `▌ Claude` with metrics on the final reply. A live text becomes green when its turn completes; earlier progress headers stay purple.
 
@@ -21,7 +21,7 @@ Calls the model makes with no text between them fold into one line: `▸ Searche
 
 ## Factory
 
-With **Factory** on, the band is always there. Without a factory in `models/@swamp/software-factory/` (or without swamp at all) it says `No factory here`, why, and offers `Build a factory`, which asks Claude to set one up with you. A factory with no run yet shows every stage it would run. Otherwise the band shows one run: the one still under way, else the last one to finish. It shows the work item, what the run is doing (`agent working`, `✋ waiting for you`, `✓ done`) and every stage as a box: `✓` with how many times it was entered, `● now`, or dashed when still ahead. Where only a human-approval gate holds the run, `Approve` and `Reject` record your decision (a rejection needs the reason typed in the field) and wake the agent with a prompt to continue the run. The band reads the factory again after each `swamp model method run` or `swamp workflow run` call, and when you press `⟳`.
+With **Factory** on, the band is always there. Without a [stagecraft](https://swamp-club.com) factory in `models/@swamp/stagecraft/factory/` (or without swamp at all) it says `No factory here`, why, and offers `Build a factory`, which asks Claude to set one up with you through the `stagecraft` skill. Otherwise it reads each factory's `waiting` record and shows `nothing waits on you`, or one line per work item a person holds: `✋ issue-9 · showcase · approve result-approval · or reject · 2h`, the gates to approve, the manual ways back open to you, and how long it has waited; `⏸` marks one parked at a cycle or dispatch limit. You decide in the stagecraft studio or by telling Claude; the band records nothing. `Studio` starts the repo's studio (`swamp behavior run <studio> serve`) for the session and turns into its link; with no studio yet it reads `Set up studio` and asks Claude to create one. The band looks again after each `swamp behavior run`, `swamp model run` or `swamp workflow run` call, and when you press `⟳`.
 
 ## MCP servers
 

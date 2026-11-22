@@ -1,42 +1,41 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface as Engine } from 'claude-code'
 
-import type { FactoryDefinition, FactoryGate, FactoryRun, FactorySnapshot } from '../types'
+import type { FactorySnapshot, FactoryWaiting } from '../types'
 
-/* The Factory band: the current run of a @swamp/software-factory in this repo, its stages, and the owner's decisions. */
+/*
+ * The Factory band: what the @swamp/stagecraft factories in this repo wait on a person for, and a link to the
+ * stagecraft studio. Decisions are taken in the studio or through Claude, never from the band.
+ */
 
-const FACTORY_DIR = 'models/@swamp/software-factory'
-const HISTORY_ROWS = 12
+const FACTORY_DIR = 'models/@swamp/stagecraft/factory'
+const STUDIO_DIR = 'models/@swamp/stagecraft/studio'
 
 // Bump the tag when a snapshot's fields change: a value an earlier version stored is then read as null.
-const snapshot = atom({ plugin: 'toolbox', key: 'factorySnapshot' } as const, null, { shape: 'factory-2' })
-const note = atom({ plugin: 'toolbox', key: 'factoryNote' } as const, '')
-const isBusy = atom({ plugin: 'toolbox', key: 'factoryBusy' } as const, false)
+const snapshot = atom({ plugin: 'toolbox', key: 'factorySnapshot' } as const, null, { shape: 'factory-3' })
 const isRefreshing = atom({ plugin: 'toolbox', key: 'factoryRefreshing' } as const, false)
+// The studio's address once its serve has said it; null while none runs.
+const studioUrl = atom({ plugin: 'toolbox', key: 'factoryStudioUrl' } as const, null)
 
-type Def = {
-  stages: { id: string; terminal?: boolean; transitions?: { name: string; gates?: { type: string; config?: { id?: string } }[] }[] }[]
+type Waiting = {
+  items: {
+    key: string
+    title: string | null
+    stage: string
+    cycle: number
+    waiting: { since: string; exits: { transition: string; manual: boolean; gateIds: string[] }[] } | null
+    parked: ({ kind: 'dispatch-cap' } | { kind: 'cycle-limit'; transition: string; to: string })[]
+  }[]
+  problems: { key: string; error: string }[]
 }
-type StatusTransition = {
-  name: string
-  to: string
-  cycleLimitBlocked?: boolean
-  gates?: { type: string; pass: boolean }[]
-}
 
-const quoted = (s: string) => JSON.stringify(s)
-
-/** What the run is doing, in the owner's words. */
-const state = (r: FactoryRun) =>
-  r.isTerminal ? (r.stageId === 'done' ? '✓ done' : 'aborted')
-    : r.waiting.length > 0 ? '✋ waiting for you'
-      : 'agent working'
-
-// The session's folder, the swamp repo's root above it (empty outside one) and the refresh under way, if any.
+// The session's folder, the swamp repo's root above it (empty outside one), the refresh under way and the studio
+// serve this module started, if any.
 let sessionCwd = ''
 let root = ''
 let refreshing: Promise<void> | null = null
 let swampBin: string | null = null
+let studioStarting = false
 
 /** The swamp executable: on PATH, else its default install place (~/.local/bin), which the hooks' PATH may lack. */
 async function findSwamp($: Engine) {
@@ -58,44 +57,24 @@ async function swamp($: Engine, args: string[]) {
   return JSON.parse(stdout)
 }
 
-async function query($: Engine, predicate: string, select: string) {
-  return ((await swamp($, ['data', 'query', predicate, '--select', select])).results ?? []) as unknown[]
+/** The instances in one of the repo's model folders, by name. */
+async function instances($: Engine, dir: string) {
+  const listed = await $.process.run(['ls', dir], { cwd: root })
+  return listed.exitCode === 0 ? String(listed.stdout).split('\n').filter(f => f.endsWith('.yaml')).map(f => f.slice(0, -5)) : []
 }
 
-async function readFactory($: Engine, name: string): Promise<{ factory: FactoryDefinition; def: Def }> {
-  const model = await swamp($, ['model', 'get', name])
-  const def = model.globalArguments as Def
-  return { def, factory: { name, stages: def.stages.map(s => ({ id: s.id, isTerminal: !!s.terminal })) } }
-}
-
-async function readRun($: Engine, name: string, def: Def, st: { workItem: string; stageId: string; cycles?: Record<string, number> }): Promise<FactoryRun> {
-  const stage = def.stages.find(s => s.id === st.stageId)
-  const isTerminal = !!stage?.terminal
-  const waiting: FactoryGate[] = []
-  let cycle = st.cycles?.[st.stageId] ?? 1
-  let maxCycles = 5
-  if (!isTerminal) {
-    // status refreshes the run's status record; the factory evaluates every gate there.
-    await swamp($, ['model', 'method', 'run', name, 'status', '--input', `workItem=${st.workItem}`])
-    const [s] = (await query($, `modelName == ${quoted(name)} && name == ${quoted(`status-${st.workItem}`)}`,
-      '{"stage": attributes.stage, "transitions": attributes.transitions}')) as { stage: { cycle: number; maxCycles: number }; transitions: StatusTransition[] }[]
-    cycle = s?.stage.cycle ?? cycle
-    maxCycles = s?.stage.maxCycles ?? maxCycles
-    for (const t of s?.transitions ?? []) {
-      // The limit belongs to the stage the move enters, and so does its override.
-      if (t.cycleLimitBlocked) waiting.push({ id: `cycle-override:${t.to}`, transition: t.name })
-      const failing = (t.gates ?? []).filter(g => !g.pass)
-      // The owner decides only where a human gate is all that holds the move; global moves (abort) are left out.
-      if (failing.length === 0 || failing.some(g => g.type !== 'human-approval')) continue
-      const own = stage?.transitions?.find(d => d.name === t.name)
-      for (const g of own?.gates ?? []) {
-        if (g.type === 'human-approval' && g.config?.id && !waiting.some(w => w.id === g.config!.id)) waiting.push({ id: g.config.id, transition: t.name })
-      }
-    }
+/** A factory's `waiting` record: every work item held by a person or parked until an override. */
+async function readWaiting($: Engine, factory: string): Promise<{ items: FactoryWaiting[]; problems: string[] }> {
+  const out = await swamp($, ['behavior', 'run', factory, 'waiting'])
+  const record = (out.dataArtifacts as { name: string; attributes: Waiting }[] | undefined)?.find(a => a.name === 'waiting')?.attributes
+  const items: FactoryWaiting[] = []
+  for (const item of record?.items ?? []) {
+    const gates = [...new Set((item.waiting?.exits ?? []).flatMap(x => x.gateIds))]
+    const manual = (item.waiting?.exits ?? []).filter(x => x.manual).map(x => x.transition)
+    const parked = item.parked.map(p => p.kind === 'cycle-limit' ? `cycle limit on ${p.transition} → ${p.to}` : 'dispatch limit')
+    items.push({ factory, key: item.key, title: item.title, stage: item.stage, cycle: item.cycle, since: item.waiting?.since ?? null, gates, manual, parked })
   }
-  const rows = (await query($, `modelName == ${quoted(name)} && name == ${quoted(`journal-${st.workItem}`)} && version > 0`,
-    '{"at": attributes.at, "summary": attributes.summary}')) as FactoryRun['history']
-  return { factory: name, workItem: st.workItem, stageId: st.stageId, isTerminal, cycle, maxCycles, cycles: st.cycles ?? {}, waiting, history: rows.slice(-HISTORY_ROWS) }
+  return { items, problems: (record?.problems ?? []).map(p => `${p.key}: ${p.error}`) }
 }
 
 /** Finds the swamp repo at or above the session's folder (it may start in a sub-folder such as web/). */
@@ -114,22 +93,24 @@ export function refreshFactory($: Engine): Promise<void> {
       // swamp may have been set up since the session started: look for it again.
       if (!root && sessionCwd) await startFactory($, sessionCwd)
       if (!root) {
-        await update($, snapshot, () => ({ isSwampRepo: false, factories: [], runs: [], error: null }))
+        await update($, snapshot, () => ({ isSwampRepo: false, factories: [], hasStudio: false, waiting: [], problems: [], error: null }))
         return
       }
-      const listed = await $.process.run(['ls', FACTORY_DIR], { cwd: root })
-      const names = listed.exitCode === 0 ? String(listed.stdout).split('\n').filter((f: string) => f.endsWith('.yaml')).map((f: string) => f.slice(0, -5)) : []
-      const factories: FactoryDefinition[] = []
-      const runs: FactoryRun[] = []
-      for (const name of names) {
-        const { factory, def } = await readFactory($, name)
-        factories.push(factory)
-        const states = (await query($, `modelName == ${quoted(name)} && name.startsWith("state-")`, 'attributes')) as { workItem: string; stageId: string; cycles?: Record<string, number> }[]
-        for (const st of states) runs.push(await readRun($, name, def, st))
+      const factories = await instances($, FACTORY_DIR)
+      const hasStudio = (await instances($, STUDIO_DIR)).length > 0
+      const waiting: FactoryWaiting[] = []
+      const problems: string[] = []
+      for (const name of factories) {
+        const found = await readWaiting($, name)
+        waiting.push(...found.items)
+        problems.push(...found.problems)
       }
-      await update($, snapshot, () => ({ isSwampRepo: true, factories, runs, error: null }))
+      await update($, snapshot, () => ({ isSwampRepo: true, factories, hasStudio, waiting, problems, error: null }))
     } catch (err) {
-      await update($, snapshot, s => ({ isSwampRepo: !!root, factories: s?.factories ?? [], runs: s?.runs ?? [], error: String((err as Error).message ?? err) }))
+      await update($, snapshot, s => ({
+        isSwampRepo: !!root, factories: s?.factories ?? [], hasStudio: s?.hasStudio ?? false,
+        waiting: s?.waiting ?? [], problems: s?.problems ?? [], error: String((err as Error).message ?? err),
+      }))
     } finally {
       refreshing = null
       await update($, isRefreshing, () => false)
@@ -138,61 +119,69 @@ export function refreshFactory($: Engine): Promise<void> {
   return refreshing
 }
 
-/** The factory moves only through swamp commands, so their end is the moment to look again. */
-export const movesFactory = (command: string | undefined) => /\bswamp (repo init|model create|model method run|workflow run)\b/.test(command ?? '')
+/** A factory moves only through swamp commands, so their end is the moment to look again. */
+export const movesFactory = (command: string | undefined) =>
+  /\bswamp (repo init|init|behavior (create|run)|model (create|run|method run)|workflow run)\b/.test(command ?? '')
 
 /** Asks the agent to set up what the band found missing. */
-async function buildFactory($: Engine, isSwampRepo: boolean) {
-  await $.prompt.submit({
-    text: isSwampRepo
-      ? 'Factory: this swamp repo has no software factory yet. Author a @swamp/software-factory for it with the software-factory skill, planning the stages with me first.'
-      : 'Factory: this folder is not a swamp repo yet. Set it up with `swamp repo init`, then author a @swamp/software-factory for it with the software-factory skill, planning the stages with me first.',
-  })
+async function askClaude($: Engine, missing: 'repo' | 'factory' | 'studio') {
+  const text = {
+    repo: 'Factory: this folder is not a swamp repo yet. Set it up with `swamp repo init`, then set up a stagecraft factory for it with the stagecraft skill, planning the stages with me first.',
+    factory: 'Factory: this swamp repo has no stagecraft factory yet. Set one up with the stagecraft skill, planning the stages with me first.',
+    studio: 'Factory: this repo has no stagecraft studio yet. Create one with `swamp behavior create @swamp/stagecraft/studio studio`; the Factory band starts it.',
+  }[missing]
+  await $.prompt.submit({ text })
 }
 
-async function decide($: Engine, run: FactoryRun, gate: FactoryGate, verdict: 'approve' | 'reject') {
-  if (await read($, isBusy)) return
-  const why = (await read($, note)).trim()
-  if (verdict === 'reject' && !why) {
-    $.ui.toast('Write the reason for the rejection first.')
-    return
-  }
-  await update($, isBusy, () => true)
-  try {
-    const who = await $.process.run(['git', 'config', 'user.name'], { cwd: root })
-    const actor = who.stdout.trim() || 'owner'
-    const args = ['model', 'method', 'run', run.factory, verdict, '--input', `workItem=${run.workItem}`, '--input', `gateId=${gate.id}`, '--input', `actor=${actor}`]
-    await swamp($, why ? [...args, '--input', `note=${why}`] : args)
-    await update($, note, () => '')
-    $.ui.toast(verdict === 'approve' ? `${run.workItem}: approved (${gate.id}).` : `${run.workItem}: rejected (${gate.id}).`)
-    // Wake the agent driving the factory: it starts a turn once the session is idle and moves the run on.
-    await $.prompt.submit({
-      text: `Factory: ${actor} ${verdict === 'approve' ? 'approved' : 'rejected'} ${gate.id} for ${run.workItem} (${run.factory})` +
-        `${why ? `, with the reason: "${why}"` : ''}. The decision is recorded in the factory; continue the run from status.`,
-    })
-  } catch (err) {
-    $.ui.toast(`The decision could not be recorded: ${(err as Error).message}`)
-  } finally {
-    await update($, isBusy, () => false)
-    await refreshFactory($)
-  }
+/** Starts the repo's studio for the session's life and keeps its address; the module's unload stops it. */
+async function openStudio($: Engine) {
+  if (studioStarting || await read($, studioUrl)) return
+  const [studio] = await instances($, STUDIO_DIR)
+  if (!studio) return askClaude($, 'studio')
+  studioStarting = true
+  const bin = await findSwamp($)
+  void (async () => {
+    try {
+      for await (const { text } of $.process.spawn({ argv: [bin, 'behavior', 'run', studio, 'serve', '--no-telemetry'], cwd: root })) {
+        const url = /studio: (http:\/\/\S+)/.exec(text)?.[1]
+        if (url) await update($, studioUrl, () => url)
+      }
+    } catch (err) {
+      $.ui.toast(`The studio did not start: ${(err as Error).message}`)
+    } finally {
+      studioStarting = false
+      await update($, studioUrl, () => null)
+    }
+  })()
+}
+
+/** How long ago an ISO time was, shortly. */
+function ago(iso: string | null, now: number) {
+  if (!iso) return ''
+  const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000))
+  return minutes < 60 ? `${minutes}m` : minutes < 48 * 60 ? `${Math.round(minutes / 60)}h` : `${Math.round(minutes / 1440)}d`
 }
 
 type Elements = ReturnType<Engine['ui']['resolve']>
 
 /**
- * The band: the newest run still in the factory, else the newest one that finished; with no run yet, the
- * factory's stages as they would run; with no factory, what is missing and a button to have it built.
+ * The band: one line per work item a person holds, else a quiet "nothing waits on you"; the studio's link or the
+ * button that starts it; with no factory, what is missing and a button to have it built.
  */
-export async function factoryBand($: Engine, { Box, Button, Input, Text }: Elements) {
+export async function factoryBand($: Engine, { Box, Button, Link, Text }: Elements) {
   const snap = await read($, snapshot)
   const loading = await read($, isRefreshing)
-  const header = (title: string, status: string, color: string) => (
+  const url = await read($, studioUrl)
+  const header = (title: string, status: string, color: string, studio = false) => (
     <Box>
       <Text dimColor>Factory · </Text>
       <Text weight="bold">{title}</Text>
       <Text color={color}> {status}   </Text>
       {snap?.error && <Text color="error">error: {snap.error}   </Text>}
+      {studio && (url
+        ? <Link key="factory-studio-link" href={url} label={`studio ${url}`} />
+        : <Button key="factory-studio" label={snap?.hasStudio ? 'Studio' : 'Set up studio'} onPress={() => openStudio($)} />)}
+      {studio && <Text> </Text>}
       <Button key="factory-refresh" label="⟳" onPress={() => refreshFactory($)} />
       {loading && <Text dimColor> Refreshing…</Text>}
     </Box>
@@ -207,73 +196,34 @@ export async function factoryBand($: Engine, { Box, Button, Input, Text }: Eleme
           <Text dimColor>{snap.isSwampRepo
             ? `This swamp repo has no factory in ${FACTORY_DIR}/.  `
             : 'This folder is not a swamp repo: no .swamp.yaml here or above.  '}</Text>
-          <Button key="factory-build" label="Build a factory" onPress={() => buildFactory($, snap.isSwampRepo)} />
+          <Button key="factory-build" label="Build a factory" onPress={() => askClaude($, snap.isSwampRepo ? 'factory' : 'repo')} />
         </Box>
       </Box>
     )
   }
 
-  const newest = (rs: FactoryRun[]) => [...rs].sort((a, b) => (b.history.at(-1)?.at ?? '').localeCompare(a.history.at(-1)?.at ?? ''))[0]
-  const run = newest(snap.runs.filter(r => !r.isTerminal)) ?? newest(snap.runs)
-  const factory = run ? snap.factories.find(f => f.name === run.factory) : snap.factories[0]
-  const busy = await read($, isBusy)
-  const draft = await read($, note)
-  // The terminal stages are where a run ends: done is the last box, aborted only when it ended there.
-  const nodes = (factory?.stages ?? []).filter(s => s.id !== 'aborted' || run?.stageId === 'aborted')
-  const reviewNow = run?.stageId === 'code-review' && !run.isTerminal
-
+  const title = snap.factories.join(', ')
+  const count = snap.waiting.length
+  const now = Date.now()
   return (
     <Box flexDirection="column">
-      {run
-        ? header(run.workItem, state(run), run.waiting.length ? 'warning' : run.isTerminal ? 'success' : 'suggestion')
-        : header(factory?.name ?? '', 'no run yet: ask Claude to start work on a work item', 'inactive')}
-
-      <Box flexWrap="wrap" alignItems="center">
-        {nodes.map((s, i) => {
-          if (!run) {
-            return (
-              <Box key={`factory-stage-${s.id}`} alignItems="center">
-                {i > 0 && <Text color="inactive">─▶</Text>}
-                <Box flexDirection="column" borderStyle="dashed" borderColor="inactive" paddingX={1} minWidth={s.id.length + 4}>
-                  <Text>{s.id}</Text>
-                  <Text> </Text>
-                </Box>
-              </Box>
-            )
-          }
-          const entries = run.cycles[s.id] ?? 0
-          const isNow = s.id === run.stageId
-          const isPast = !isNow && entries > 0
-          const color = isNow ? (run.waiting.length ? 'warning' : run.isTerminal ? 'success' : 'suggestion') : isPast ? 'success' : 'inactive'
-          const sub = isNow
-            ? (run.isTerminal ? '✓ done' : run.waiting.length ? '✋ your call' : reviewNow ? `● round ${run.cycle}/${run.maxCycles}` : '● now')
-            : isPast ? `✓ ${entries > 1 ? `${entries}×` : ''}` : ''
-          return (
-            <Box key={`factory-stage-${s.id}`} alignItems="center">
-              {i > 0 && <Text color={isPast || isNow ? 'success' : 'inactive'}>─▶</Text>}
-              <Box flexDirection="column" borderStyle={isPast || isNow ? 'round' : 'dashed'} borderColor={color} paddingX={1} minWidth={s.id.length + 4}>
-                <Text weight={isNow ? 'bold' : 'regular'} color={isPast || isNow ? undefined : 'inactive'}>{s.id}</Text>
-                <Text color={color}>{sub || ' '}</Text>
-              </Box>
-            </Box>
-          )
-        })}
-      </Box>
-
-      {run && run.waiting.length > 0 && (
-        <Box flexDirection="column">
-          {run.waiting.map(g => (
-            <Box key={`factory-gate-${g.id}`}>
-              <Text color="warning">{g.id.startsWith('cycle-override:') ? 'One more round?' : `Your call: ${g.id}`}  </Text>
-              <Button key={`factory-approve:${g.id}`} variant="primary" label={busy ? '…' : 'Approve'} onPress={() => decide($, run, g, 'approve')} />
-              <Text> </Text>
-              <Button key={`factory-reject:${g.id}`} label="Reject" onPress={() => decide($, run, g, 'reject')} />
-            </Box>
-          ))}
-          <Input key="factory-note" label="Reason (required to reject): " value={draft}
-            onInput={v => update($, note, () => v)} onSubmit={v => update($, note, () => v)} />
+      {count === 0
+        ? header(title, 'nothing waits on you', 'success', true)
+        : header(title, `✋ ${count} ${count === 1 ? 'work item waits' : 'work items wait'} on you`, 'warning', true)}
+      {snap.waiting.map(w => (
+        <Box key={`factory-wait-${w.factory}-${w.key}`}>
+          <Text color="warning">{w.parked.length ? '⏸ ' : '✋ '}</Text>
+          <Text weight="bold">{w.key}</Text>
+          {w.title && <Text dimColor> {w.title}</Text>}
+          <Text> · {w.stage}{w.cycle > 1 ? ` (round ${w.cycle})` : ''}</Text>
+          {w.gates.length > 0 && <Text color="warning"> · approve {w.gates.join(', ')}</Text>}
+          {w.manual.length > 0 && <Text dimColor> · or {w.manual.join(', ')}</Text>}
+          {w.parked.map(p => <Text key={`factory-park-${w.key}-${p}`} color="warning"> · {p}</Text>)}
+          {w.since && <Text dimColor> · {ago(w.since, now)}</Text>}
+          {snap.factories.length > 1 && <Text dimColor> ({w.factory})</Text>}
         </Box>
-      )}
+      ))}
+      {snap.problems.map(p => <Text key={`factory-problem-${p}`} color="error">{p}</Text>)}
     </Box>
   )
 }

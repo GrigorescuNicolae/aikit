@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { movesFactory } from '../hooks/factory'
 import { flowchart } from '../hooks/flowchart'
 import { sequence } from '../hooks/sequence'
 
@@ -618,38 +619,58 @@ test('on draws a typed slash command on one compact line', async ($, on) => {
   expect(texts).not.toContain('▌ You')
 })
 
-/* a swamp repo at /repo with one factory run waiting on the owner at showcase; less of it when asked */
-function factoryRepo(on: On, has: { repo?: boolean; factory?: boolean; run?: boolean } = {}) {
-  const { repo = true, factory = true, run = true } = has
+/* a stagecraft `waiting` record's item, as `swamp behavior run <factory> waiting --json` gives it */
+const WAITING_ITEM = {
+  key: 'issue-9', title: 'Filter the fleet', trackerRef: null, stage: 'showcase', cycle: 1,
+  waiting: { since: '2026-11-07T10:00:00Z', exits: [
+    { transition: 'approve', to: 'publishing', manual: false, gateIds: ['result-approval'] },
+    { transition: 'reject', to: 'building', manual: true, gateIds: [] },
+  ] },
+  parked: [],
+}
+const PARKED_ITEM = {
+  key: 'issue-12', title: null, trackerRef: null, stage: 'code-review', cycle: 3, waiting: null,
+  parked: [{ kind: 'cycle-limit', transition: 'rework', to: 'building', count: 3, limit: 3, granted: 0 }],
+}
+
+/*
+ * a swamp repo at /repo with the stagecraft factory dbh-factory, its waiting items and a studio whose serve prints
+ * its address and runs until `stop`; less of it when asked
+ */
+function factoryRepo(on: On, has: { repo?: boolean; factory?: boolean; studio?: boolean; items?: unknown[] } = {}) {
+  const { repo = true, factory = true, studio = true, items = [WAITING_ITEM] } = has
   const runs: string[][] = []
+  let stop = () => {}
+  const stopped = new Promise<void>(resolve => { stop = resolve })
   const json = (value: unknown) => ({ value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '' } })
+  const listing = (file: string | false) => ({ value: file ? { exitCode: 0, stdout: `${file}\n`, stderr: '' } : { exitCode: 2, stdout: '', stderr: 'No such file' } })
   on('process.run' as never, ((_$: unknown, e: { argv: string[] }) => {
     runs.push(e.argv)
     const [bin, ...args] = e.argv
     if (bin === 'sh' && e.argv[3] === 'sh') return { value: { exitCode: repo ? 0 : 1, stdout: repo ? '/repo' : '', stderr: '' } }
-    if (bin === 'ls') return factory ? { value: { exitCode: 0, stdout: 'dbh-factory.yaml\n', stderr: '' } } : { value: { exitCode: 2, stdout: '', stderr: 'No such file' } }
-    if (bin === 'git') return { value: { exitCode: 0, stdout: 'Owner\n', stderr: '' } }
+    if (bin === 'ls') return listing(args[0]?.endsWith('/factory') ? factory && 'dbh-factory.yaml' : studio && 'studio.yaml')
     if (bin !== 'swamp') return { value: { exitCode: 0, stdout: '', stderr: '' } }
-    if (args[0] === 'model' && args[1] === 'get') return json({ globalArguments: { stages: [
-      { id: 'planning' }, { id: 'showcase', transitions: [{ name: 'approve', gates: [{ type: 'human-approval', config: { id: 'result-approval' } }] }] },
-      { id: 'done', terminal: true }, { id: 'aborted', terminal: true },
-    ] } })
-    const predicate = args[0] === 'data' ? args[2] ?? '' : ''
-    if (predicate.includes('state-')) return json({ results: !run ? [] : [{ workItem: 'issue-9', stageId: 'showcase', cycles: { planning: 1, showcase: 1 } }] })
-    if (predicate.includes('status-')) return json({ results: [{ stage: { cycle: 1, maxCycles: 5 }, transitions: [{ name: 'approve', gates: [{ type: 'human-approval', pass: false }] }] }] })
-    if (predicate.includes('journal-')) return json({ results: [{ at: '2026-11-07T10:00:00Z', summary: "Advanced 'approve': planning → showcase" }] })
+    if (args.join(' ').startsWith('behavior run dbh-factory waiting')) {
+      return json({ dataArtifacts: [{ name: 'waiting', attributes: { factory: 'dbh-factory', asOf: '', recheckBy: null, items, problems: [] } }] })
+    }
     return json({})
+  }) as never)
+  on('process.spawn' as never, (async function* (_$: unknown, e: { argv: string[] }) {
+    runs.push(['spawn', ...e.argv])
+    yield { stream: 'stdout', text: '   Resolved   studio (@swamp/stagecraft/studio)\n              studio: http://127.0.0.1:4321/\n' }
+    await stopped
+    return { value: { code: 0, signal: null } }
   }) as never)
   on('session.start', () => ({ cwd: '/repo/web' }) as never)
   on('command.register', (_, e) => ({ value: { command: e.name } }) as never)
   on('prompt.submit' as never, ((_$: unknown, e: { text: string }) => { runs.push(['prompt', e.text]); return { drop: 'test' } }) as never)
   on('ui.toast' as never, (() => ({ value: undefined })) as never)
-  return runs
+  return Object.assign(runs, { stop })
 }
 
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0)) }
 
-test('the Factory toggle shows the run above the prompt, and Approve records the owner\'s call', async ($, on) => {
+test('the Factory toggle shows what waits on you above the prompt, with no decision buttons', async ($, on) => {
   setup(on)
   const runs = factoryRepo(on)
   await $.session.start({ cwd: '/repo/web', surface: 'terminal' } as never)
@@ -661,16 +682,58 @@ test('the Factory toggle shows the run above the prompt, and Approve records the
   await band.press({ key: 'factory' })
   await settle()
   const texts = (await band.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts.some(text => text.includes('1 work item waits on you'))).toBe(true)
   expect(texts).toContain('issue-9')
-  expect(texts.some(text => text.includes('Your call: result-approval'))).toBe(true)
-  expect(texts).not.toContain('aborted')
+  expect(texts.some(text => text.includes('showcase'))).toBe(true)
+  expect(texts.some(text => text.includes('approve result-approval'))).toBe(true)
+  expect(texts.some(text => text.includes('or reject'))).toBe(true)
+  expect(runs.some(argv => argv[0] === 'swamp' && argv.slice(1, 4).join(' ') === 'behavior run dbh-factory' && argv.includes('waiting'))).toBe(true)
+  expect((await band.findAll({ type: 'Button' })).some(node => /approve|reject/.test(String(node.props.key)))).toBe(false)
+})
 
-  await band.press({ key: 'factory-approve:result-approval' })
+test('a factory where nothing waits on you says so', async ($, on) => {
+  const { band } = await factoryOn($, on, { items: [] })
+  const texts = (await band.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts).toContain('dbh-factory')
+  expect(texts.some(text => text.includes('nothing waits on you'))).toBe(true)
+  expect(await band.find({ key: 'factory-build' })).toBeUndefined()
+})
+
+test('a work item parked at a cycle limit shows the limit', async ($, on) => {
+  const { band } = await factoryOn($, on, { items: [PARKED_ITEM] })
+  const texts = (await band.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts).toContain('issue-12')
+  expect(texts.some(text => text.includes('cycle limit on rework → building'))).toBe(true)
+  expect(texts.some(text => text.includes('round 3'))).toBe(true)
+})
+
+test('Studio starts the repo\'s studio and links to it while it runs', async ($, on) => {
+  const { band, runs } = await factoryOn($, on, {})
+  await band.press({ key: 'factory-studio' })
   await settle()
-  const approve = runs.find(argv => argv[0] === 'swamp' && argv.includes('approve'))
-  expect(approve).toContain('gateId=result-approval')
-  expect(approve).toContain('actor=Owner')
-  expect(runs.find(argv => argv[0] === 'prompt')?.[1]).toContain('approved result-approval for issue-9')
+  expect(runs.find(argv => argv[0] === 'spawn')).toEqual(['spawn', 'swamp', 'behavior', 'run', 'studio', 'serve', '--no-telemetry'])
+  expect((await band.findAll({ type: 'Link' })).map(node => node.props.href)).toEqual(['http://127.0.0.1:4321/'])
+  expect(await band.find({ key: 'factory-studio' })).toBeUndefined()
+
+  runs.stop()
+  await settle()
+  expect(await band.findAll({ type: 'Link' })).toEqual([])
+  expect(await band.find({ key: 'factory-studio' })).toBeDefined()
+})
+
+test('without a studio, the button asks Claude to create one', async ($, on) => {
+  const { band, runs } = await factoryOn($, on, { studio: false })
+  expect((await band.find({ key: 'factory-studio' }))?.text).toContain('Set up studio')
+  await band.press({ key: 'factory-studio' })
+  await settle()
+  expect(runs.some(argv => argv[0] === 'spawn')).toBe(false)
+  expect(runs.find(argv => argv[0] === 'prompt')?.[1]).toContain('@swamp/stagecraft/studio')
+})
+
+test('the band looks again after a swamp behavior or workflow run', () => {
+  expect(movesFactory('swamp behavior run @swamp/stagecraft/work-item advance issue-9 --input transition=approve')).toBe(true)
+  expect(movesFactory('swamp workflow run dbh-verify --input worktree=/tmp/wt')).toBe(true)
+  expect(movesFactory('swamp data query \'name == "waiting"\'')).toBe(false)
 })
 
 test('with the toolbox closed, the Factory band stays above the prompt', async ($, on) => {
@@ -695,16 +758,6 @@ async function factoryOn($: Parameters<TestBody>[0], on: On, has: Parameters<typ
   return { runs, band: await $.ui.mount({ plugin: 'toolbox', surface: 'terminal', ...BAND }) }
 }
 
-test('a factory with no run yet shows every stage it would run', async ($, on) => {
-  const { band } = await factoryOn($, on, { run: false })
-  const texts = (await band.findAll({ type: 'Text' })).map(node => node.text)
-  expect(texts).toContain('dbh-factory')
-  expect(texts.some(text => text.includes('no run yet'))).toBe(true)
-  for (const stage of ['planning', 'showcase', 'done']) expect(texts).toContain(stage)
-  expect(texts).not.toContain('aborted')
-  expect(await band.find({ key: 'factory-build' })).toBeUndefined()
-})
-
 for (const repo of [true, false]) {
   test(`${repo ? 'a swamp repo without a factory' : 'a folder without swamp'} says no factory here and asks Claude to build one`, async ($, on) => {
     const { band, runs } = await factoryOn($, on, { repo, factory: false })
@@ -715,7 +768,8 @@ for (const repo of [true, false]) {
 
     await band.press({ key: 'factory-build' })
     const prompt = runs.find(argv => argv[0] === 'prompt')?.[1] ?? ''
-    expect(prompt).toContain('software-factory')
+    expect(prompt).toContain('stagecraft skill')
+    expect(prompt).not.toContain('software-factory')
     expect(prompt.includes('swamp repo init')).toBe(!repo)
   })
 }

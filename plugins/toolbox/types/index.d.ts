@@ -5,23 +5,30 @@ export type Settings = {
   factory: boolean
 }
 
-/* a human-approval gate that alone holds its transition: the owner's call */
-export type FactoryGate = { id: string; transition: string }
-export type FactoryRun = {
+/*
+ * a stagecraft work item a person holds, from its factory's `waiting` record: the human-approval gates it waits on,
+ * the manual exits open to a person, and the limits it is parked at
+ */
+export type FactoryWaiting = {
   factory: string
-  workItem: string
-  stageId: string
-  isTerminal: boolean
+  key: string
+  title: string | null
+  stage: string
   cycle: number
-  maxCycles: number
-  /* entries per stage so far; a stage with none is still ahead */
-  cycles: Record<string, number>
-  waiting: FactoryGate[]
-  history: { at: string; summary: string }[]
+  since: string | null
+  gates: string[]
+  manual: string[]
+  parked: string[]
 }
-export type FactoryDefinition = { name: string; stages: { id: string; isTerminal: boolean }[] }
-/* isSwampRepo: a .swamp.yaml at or above the session's folder */
-export type FactorySnapshot = { isSwampRepo: boolean; factories: FactoryDefinition[]; runs: FactoryRun[]; error: string | null }
+/* isSwampRepo: a .swamp.yaml at or above the session's folder; factories: the stagecraft factories by name */
+export type FactorySnapshot = {
+  isSwampRepo: boolean
+  factories: string[]
+  hasStudio: boolean
+  waiting: FactoryWaiting[]
+  problems: string[]
+  error: string | null
+}
 
 export type ToolboxTab = 'view' | 'mcp' | 'plugins' | 'setup'
 
@@ -62,6 +69,6 @@ export type CallRun = { startedAt?: number; endedAt?: number; isErrored?: boolea
 
 declare module 'claude-code' {
   interface PluginState {
-    toolbox: { settings: Settings; isOpen: boolean; durationMs: StateFamily<number>; toolGroup: StateFamily<ToolCallGroup | null>; groupOf: StateFamily<string | null>; groupOpen: StateFamily<boolean>; callRun: StateFamily<CallRun | null>; openGroup: string | null; activeTurn: { id: string; messageId?: string } | null; answerMetrics: StateFamily<AnswerMetrics | null>; workingMessages: StateFamily<boolean>; mcp: McpState; tab: ToolboxTab; setup: SetupTool[]; restoreOpen: boolean; factorySnapshot: Shaped<FactorySnapshot | null>; factoryNote: string; factoryBusy: boolean; factoryRefreshing: boolean }
+    toolbox: { settings: Settings; isOpen: boolean; durationMs: StateFamily<number>; toolGroup: StateFamily<ToolCallGroup | null>; groupOf: StateFamily<string | null>; groupOpen: StateFamily<boolean>; callRun: StateFamily<CallRun | null>; openGroup: string | null; activeTurn: { id: string; messageId?: string } | null; answerMetrics: StateFamily<AnswerMetrics | null>; workingMessages: StateFamily<boolean>; mcp: McpState; tab: ToolboxTab; setup: SetupTool[]; restoreOpen: boolean; factorySnapshot: Shaped<FactorySnapshot | null>; factoryRefreshing: boolean; factoryStudioUrl: string | null }
   }
 }
