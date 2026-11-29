@@ -77,7 +77,7 @@
 			"mode": "watch",
 			"from": "pstack/skills/unslop",
 			"to": "plugins/productivity/skills/unslop",
-			"sha": "99b609a72323b70204eab407c622f436e858e112"
+			"sha": "41e400932eca14f289e7db717a70455256b6d388"
 		},
 		"retro": {
 			"source": "mattpocock",
