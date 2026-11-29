@@ -31,8 +31,8 @@
     {
       "name": "productivity",
       "source": "./plugins/productivity",
-      "description": "Productivity skills for Claude Code: /ask (which skill do I need?), /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /book-to-skill (turn a book into a skill), /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /wait-what (re-pitch), /explain (a bug or decision, for whoever decides), /communication-style (personal communication profile), /blindspot (I/S adversarial check of a decision, message or project), /fork-tab (fork the conversation into an Orca tab), /fork-worktree (fork the conversation into a new Orca worktree and tab).",
-      "version": "0.4.11",
+      "description": "Productivity skills for Claude Code: /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /book-to-skill (turn a book into a skill), /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /explain (a bug or decision, for whoever decides), /communication-style (personal communication profile), /fork-tab (fork the conversation into an Orca tab), /fork-worktree (fork the conversation into a new Orca worktree and tab).",
+      "version": "0.4.12",
       "category": "productivity",
       "keywords": [
         "productivity",
@@ -55,8 +55,8 @@
     {
       "name": "engineering",
       "source": "./plugins/engineering",
-      "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec writes a spec issue; model-invocable to-tickets drafts verifiable/integrable slices for an approved tracker or factory publication; /implement works a spec or ticket test-first; /implement-spec builds a whole spec on one integration branch with parallel subagents; /improve-codebase-architecture reports deepening opportunities as HTML; pr, research and wizard fire on their own (PR bodies, cited research notes, human-only setup wizards); /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit and /ponytail-debt report on a whole repo.",
-      "version": "0.2.4",
+      "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec writes a spec issue; model-invocable to-tickets drafts verifiable/integrable slices for an approved tracker or factory publication; /implement works a spec or ticket test-first; /implement-spec builds a whole spec on one integration branch with parallel subagents; /improve-codebase-architecture reports deepening opportunities as HTML; pr and research fire on their own (PR bodies, cited research notes); /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit reports on a whole repo.",
+      "version": "0.2.5",
       "category": "development",
       "keywords": [
         "engineering",

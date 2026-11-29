@@ -83,13 +83,6 @@
 			"to": "plugins/productivity/skills/unslop",
 			"sha": "99b609a72323b70204eab407c622f436e858e112"
 		},
-		"wait-what": {
-			"source": "mattpocock",
-			"mode": "merge",
-			"from": "skills/productivity/wait-what",
-			"to": "plugins/productivity/skills/wait-what",
-			"sha": "d81f3a183412e71a5b1e84ca21bc1a35eea03a60"
-		},
 		"retro": {
 			"source": "mattpocock",
 			"mode": "watch",
@@ -131,13 +124,6 @@
 			"from": "skills/ponytail-audit",
 			"to": "plugins/engineering/skills/ponytail-audit",
 			"sha": "9b58c1ffb790c075ca32e70a89cf1d80588f4abf"
-		},
-		"ponytail-debt": {
-			"source": "ponytail",
-			"mode": "merge",
-			"from": "skills/ponytail-debt",
-			"to": "plugins/engineering/skills/ponytail-debt",
-			"sha": "09c434ab73ca43761c5d8b0c5d341926c2fba710"
 		},
 		"tdd": {
 			"source": "mattpocock",
@@ -222,13 +208,6 @@
 			"from": "skills/engineering/research",
 			"to": "plugins/engineering/skills/research",
 			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
-		},
-		"wizard": {
-			"source": "mattpocock",
-			"mode": "merge",
-			"from": "skills/engineering/wizard",
-			"to": "plugins/engineering/skills/wizard",
-			"sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2"
 		},
 		"book-to-skill": {
 			"source": "virgiliojr94",

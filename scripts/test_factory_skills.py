@@ -115,8 +115,7 @@ class FactorySkillContracts(unittest.TestCase):
         marketplace = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
         entry = next(p for p in marketplace["plugins"] if p["name"] == "factory")
         self.assertEqual(manifest["version"], entry["version"])
-        for catalogue in (ROOT / "README.md", FACTORY / "README.md",
-                          ROOT / "plugins" / "productivity" / "skills" / "ask" / "SKILL.md"):
+        for catalogue in (ROOT / "README.md", FACTORY / "README.md"):
             with self.subTest(catalogue=catalogue):
                 text = catalogue.read_text()
                 for name in COMMANDS:

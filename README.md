@@ -20,14 +20,12 @@ Then browse and install:
 
 | Plugin | Description | Skills |
 |--------|-------------|--------|
-| [productivity](plugins/productivity) | Routing, planning, explaining and writing helpers. Start with `/ask`. | `/ask` · `/teach` · `/grill-me` · `/to-questionnaire` · `/book-to-skill` · `/show-me` · `/unslop` · `/humanizer` · `/wait-what` · `/explain` · `/communication-style` · `/blindspot` · `/fork-tab` · `/fork-worktree` |
+| [productivity](plugins/productivity) | Planning, explaining and writing helpers. | `/teach` · `/grill-me` · `/to-questionnaire` · `/book-to-skill` · `/show-me` · `/unslop` · `/humanizer` · `/explain` · `/communication-style` · `/fork-tab` · `/fork-worktree` |
 | [media](plugins/media) | Give Claude eyes and ears on video. | `/watch` |
 | [diagrams](plugins/diagrams) | Diagrams in one house style: Markdown-native or polished PNG/SVG. | `/mermaid` · `/d2` |
-| [engineering](plugins/engineering) | Debugging, prototyping, test-first implementation, design, review, retrospectives. | `diagnosing-bugs` · `prototype` · `tdd` · `codebase-design` · `code-review` · `ponytail` · `ponytail-review` · `verification-before-completion` *(automatic)* · `/to-spec` · `/to-tickets` · `/implement` · `/ponytail-audit` · `/ponytail-debt` · `/retro` |
+| [engineering](plugins/engineering) | Debugging, prototyping, test-first implementation, design, review, retrospectives. | `diagnosing-bugs` · `prototype` · `tdd` · `codebase-design` · `code-review` · `ponytail` · `ponytail-review` · `verification-before-completion` *(automatic)* · `/to-spec` · `/to-tickets` · `/implement` · `/ponytail-audit` · `/retro` |
 | [ui](plugins/ui) | Cut useless UI text: explanations, repetition, long labels and toasts. Lists first, applies what you approve. | `/ui-text-fix` |
 | [factory](plugins/factory) | Explicit manual activities for one item/idea; Build includes independent review, QA is optional, Publish is separate. Selector recommends only; never merges. | `/factory` · `/factory-plan` · `/factory-investigate` · `/factory-build` · `/factory-review` · `/factory-qa` · `/factory-publish` *(all typed)* |
-
-Not sure which one? Install `productivity` and run `/ask`.
 
 ### Mods
 

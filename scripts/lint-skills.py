@@ -28,7 +28,7 @@ PLUGINS = ROOT / "plugins"
 MODEL_INVOCABLE = {
 	"grilling", "diagnosing-bugs", "prototype",
 	"tdd", "code-review", "codebase-design", "ponytail", "ponytail-review",
-	"verification-before-completion", "humanizer", "to-tickets", "pr", "research", "wizard",
+	"verification-before-completion", "humanizer", "to-tickets", "pr", "research",
 }
 
 # Optional router skill that hardcodes the catalogue; checked only once it exists.
