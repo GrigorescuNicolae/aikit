@@ -27,10 +27,6 @@
 		"obra": {
 			"repo": "https://github.com/obra/superpowers",
 			"license": "MIT (plugins/engineering/LICENSE-superpowers)"
-		},
-		"virgiliojr94": {
-			"repo": "https://github.com/virgiliojr94/book-to-skill",
-			"license": "MIT (plugins/productivity/LICENSE-book-to-skill)"
 		}
 	},
 	"skills": {
@@ -208,18 +204,6 @@
 			"from": "skills/engineering/research",
 			"to": "plugins/engineering/skills/research",
 			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
-		},
-		"book-to-skill": {
-			"source": "virgiliojr94",
-			"mode": "merge",
-			"from": "SKILL.md",
-			"to": "plugins/productivity/skills/book-to-skill/SKILL.md",
-			"sha": "79b3fa66d249635453f8e9bc517fe033ac9d5a91",
-			"files": {
-				"scripts": "plugins/productivity/skills/book-to-skill/scripts",
-				"book_to_skill": "plugins/productivity/skills/book-to-skill/book_to_skill",
-				"tools/scan_generated_skill.py": "plugins/productivity/skills/book-to-skill/tools/scan_generated_skill.py"
-			}
 		}
 	}
 }
