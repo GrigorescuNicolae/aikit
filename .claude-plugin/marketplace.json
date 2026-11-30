@@ -32,7 +32,7 @@
       "name": "productivity",
       "source": "./plugins/productivity",
       "description": "Productivity skills for Claude Code: /teach (multi-session teaching workspace), /grill-me (relentless design interview), /to-questionnaire, /show-me (explain visually), /unslop and /humanizer (strip AI writing tells), /explain (a bug or decision, for whoever decides), /communication-style (personal communication profile), /fork-tab (fork the conversation into an Orca tab), /fork-worktree (fork the conversation into a new Orca worktree and tab).",
-      "version": "0.4.13",
+      "version": "0.4.14",
       "category": "productivity",
       "keywords": [
         "productivity",
