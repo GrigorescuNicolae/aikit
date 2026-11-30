@@ -190,7 +190,7 @@ async function openMcp($: EngineInterface) {
   let claimed = false
   const snapshot = await update($, mcp, current => {
     claimed = !current.loading && !current.applying
-    return claimed ? { ...current, loading: true, permissionMode: 'auto', error: undefined } : current
+    return claimed ? { ...current, loading: true, permissionMode: 'auto' as const, error: undefined } : current
   })
   if (!claimed) return
   try {
@@ -449,7 +449,7 @@ export const register: Register = on => {
   on('session.append', { door: 'response' }, async ($, e, next) => {
     const result = await next(e)
     if (!e.agentId && e.message.type === 'assistant' && e.message.content.some(block => block.type === 'text' && typeof block.text === 'string' && block.text.length > 0)) {
-      if (await read($, activeTurn)) await update($, memberOf(workingMessages, { requestId: messageKey(result.uuid) }), () => true)
+      if (result.uuid && await read($, activeTurn)) await update($, memberOf(workingMessages, { requestId: messageKey(result.uuid) }), () => true)
       await update($, activeTurn, turn => turn && ({ ...turn, messageId: result.uuid }))
     }
     if (!e.agentId && e.message.type === 'assistant') await groupCalls($, e.message.content)
@@ -577,7 +577,7 @@ export const register: Register = on => {
             {control('mcp-apply', servers.launch?.restart ? (servers.applying ? 'Restarting…' : 'Restart') : (servers.applying ? 'Opening…' : 'Open new'),
               !servers.launch || !!busy || locked, () => applyMcp($), 'a')}
             {control('mcp-cancel', 'Reset', locked,
-              () => update($, mcp, state => state.loading || state.applying ? state : ({ ...state, selected: [...state.active], permissionMode: 'auto', opened: false, error: undefined, notice: undefined })))}
+              () => update($, mcp, state => state.loading || state.applying ? state : ({ ...state, selected: [...state.active], permissionMode: 'auto' as const, opened: false, error: undefined, notice: undefined })))}
           </Box>
         </Box>
         {servers.permissionMode === 'bypassPermissions' && <Text color={YELLOW}>⚠ All permission checks will be skipped.</Text>}

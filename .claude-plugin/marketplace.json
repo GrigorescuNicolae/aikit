@@ -111,7 +111,7 @@
       "name": "statusline",
       "source": "./plugins/statusline",
       "description": "A band above the prompt: project folder, git branch, model, session cost and a colored context-fill bar.",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "category": "mods",
       "keywords": [
         "mod",
@@ -128,7 +128,7 @@
       "name": "toolbox",
       "source": "./plugins/toolbox",
       "description": "Toolbox above the prompt (footer button or /toolbox) with toggles an MCP picker that restarts this session with chosen MCP profiles (a new Orca tab, or a forked terminal elsewhere) imports auto-starting servers as profiles or makes a profile auto-start again, and an Update plugins button. Pro View, on by default, draws the transcript in Tokyo Night: tool calls folded into one clickable line per group, tool icons and durations, colored diffs, markdown, mermaid sequence, flowchart, state, class and ER diagrams, per-turn tokens and cache hit; a Setup tab installs optional tools such as mermaid-ascii.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "category": "mods",
       "keywords": [
         "mod",
@@ -145,7 +145,7 @@
       "name": "vendor-workbench",
       "source": "./plugins/vendor-workbench",
       "description": "Developer-only vendor skill workbench; install only in the aikit checkout",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "category": "mods",
       "keywords": [
         "vendor",

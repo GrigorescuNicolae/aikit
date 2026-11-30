@@ -668,6 +668,7 @@ function factoryRepo(on: On, has: { repo?: boolean; factory?: boolean; studio?: 
   return Object.assign(runs, { stop })
 }
 
+declare function setTimeout(callback: (...args: unknown[]) => void, ms?: number): unknown
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0)) }
 
 test('the Factory toggle shows what waits on you above the prompt, with no decision buttons', async ($, on) => {

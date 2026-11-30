@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 import type { SkillRow, Workbench } from '../types'
 
 /* Tokyo Night, matching the toolbox mod */
@@ -128,14 +128,14 @@ function wordDiff(a: string, b: string): { segs: Seg[]; sim: number } {
   if (n * m > 400000) return { segs: [], sim: 0 }
   const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1))
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
-    L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
+    L[i]![j] = x[i] === y[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!)
   const segs: Seg[] = []
   const push = (t: string, k: Seg['k']) => { const last = segs[segs.length - 1]; if (last && last.k === k) last.t += t; else segs.push({ t, k }) }
   let i = 0, j = 0, common = 0
   while (i < n || j < m) {
-    if (i < n && j < m && x[i] === y[j]) { if (x[i].trim()) common++; push(x[i], 'same'); i++; j++ }
-    else if (i < n && (j === m || L[i + 1][j] >= L[i][j + 1])) push(x[i++], 'del')
-    else push(y[j++], 'add')
+    if (i < n && j < m && x[i] === y[j]) { if (x[i]!.trim()) common++; push(x[i]!, 'same'); i++; j++ }
+    else if (i < n && (j === m || L[i + 1]![j]! >= L[i]![j + 1]!)) push(x[i++]!, 'del')
+    else push(y[j++]!, 'add')
   }
   const words = (list: string[]) => list.filter(t => t.trim()).length
   return { segs, sim: (2 * common) / Math.max(1, words(x) + words(y)) }
@@ -154,7 +154,7 @@ function readable(diff: string): Group[] {
     const section = heading || `line ${at}`
     let group = groups[groups.length - 1]
     if (!group || group.file !== file || group.section !== section) groups.push(group = { file, section, changes: [] })
-    const pairs: [string, string][] = d.length === a.length ? d.map((l, k) => [l, a[k]]) : d.length && a.length ? [[d.join(' '), a.join(' ')]] : []
+    const pairs: [string, string][] = d.length === a.length ? d.map((l, k) => [l, a[k]!]) : d.length && a.length ? [[d.join(' '), a.join(' ')]] : []
     const edits = pairs.map(([o, n]) => wordDiff(o, n))
     if (pairs.length && edits.every(e => e.sim >= 0.4)) { edits.forEach(e => group.changes.push({ kind: 'edit', segs: e.segs })); return }
     if (d.length) group.changes.push({ kind: 'del', lines: d })
@@ -225,7 +225,7 @@ export const register: Register = on => {
       if (s.rawDiff || !groups.length) return <Box flexDirection="column">{groups.length > 0 && toggle}{rawDiff}</Box>
       const count = groups.reduce((sum, g) => sum + g.changes.length, 0)
       const files = [...new Set(groups.map(g => g.file))]
-      const row = (key: string, mark: string, color: string, content: unknown) =>
+      const row = (key: string, mark: string, color: string, content: RenderChildren) =>
         <Box key={key} flexDirection="row"><Box width={2} flexShrink={0}><Text color={color} bold>{mark}</Text></Box><Box flexDirection="column" flexShrink={1}>{content}</Box></Box>
       return <Box flexDirection="column" gap={1}>
         <Box justifyContent="space-between">
@@ -233,7 +233,7 @@ export const register: Register = on => {
           {toggle}
         </Box>
         {groups.map((g, gi) => <Box key={`g${gi}`} flexDirection="column" gap={1}>
-          {files.length > 1 && (gi === 0 || groups[gi - 1].file !== g.file) && <Text color={FOREGROUND} bold>{g.file}</Text>}
+          {files.length > 1 && (gi === 0 || groups[gi - 1]!.file !== g.file) && <Text color={FOREGROUND} bold>{g.file}</Text>}
           <Text color={CYAN}>§ {g.section}</Text>
           {g.changes.map((c, ci) => c.kind === 'edit'
             ? row(`c${gi}-${ci}`, '~', YELLOW, <Text color={FOREGROUND}>{c.segs.map((sg, k) => sg.k === 'same' ? sg.t
