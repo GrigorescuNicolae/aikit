@@ -1,0 +1,8 @@
+type: '@nicolaegrigorescu/disk-cleanup'
+typeVersion: 2026.11.23.1
+id: 1cdbd380-fd6f-4f9b-b117-4622ece595d2
+name: disk-cleanup
+version: 1
+tags: {}
+globalArguments: {}
+methods: {}

@@ -1,0 +1,60 @@
+id: 05da7f49-32ed-4a23-807b-cf56d83d4d43
+name: disk-cleanup
+description: Scan a root for deletable paths, wait for approval, then delete the approved tiers
+tags: {}
+inputs:
+  properties:
+    root:
+      type: string
+      description: Directory to clean, e.g. D:\
+    tiers:
+      type: string
+      description: Comma-separated tiers to delete (safe, confirm); default safe, may be given at resume
+    dryRun:
+      type: boolean
+      default: false
+      description: Report what would be deleted without deleting
+    exclude:
+      type: string
+      description: Comma-separated rule ids, item ids or paths to keep; may be given at resume
+  required: ["root"]
+jobs:
+  - name: cleanup
+    description: Scan, approve, clean
+    steps:
+      - name: scan
+        description: Build the plan; deletes nothing
+        task:
+          type: behavior
+          behavior: disk-cleanup
+          methodName: scan
+          inputs:
+            root: ${{ inputs.root }}
+            planId: ${{ run.id }}
+      - name: approve
+        description: Review the plan before anything is deleted
+        dependsOn:
+          - step: scan
+            condition:
+              type: succeeded
+        task:
+          type: manual_approval
+          prompt: >-
+            Review the plan stored as data "plan-<run id>" of behavior disk-cleanup,
+            then approve and resume with --input tiers=<safe,confirm> and --input exclude=<rule ids, item ids or paths>.
+      - name: clean
+        description: Delete the approved tiers of this run's plan
+        dependsOn:
+          - step: approve
+            condition:
+              type: succeeded
+        task:
+          type: behavior
+          behavior: disk-cleanup
+          methodName: clean
+          inputs:
+            planId: ${{ run.id }}
+            tiers: ${{ inputs.?tiers.orValue('safe') }}
+            dryRun: ${{ inputs.dryRun }}
+            exclude: ${{ inputs.?exclude.orValue('') }}
+version: 1

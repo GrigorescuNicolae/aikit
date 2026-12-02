@@ -1,0 +1,87 @@
+{
+  "never": [
+    "%SystemRoot%",
+    "%ProgramFiles%",
+    "%ProgramFiles(x86)%",
+    "%ProgramData%/Package Cache",
+    "%ProgramData%/Microsoft/VisualStudio",
+    "{root}/System Volume Information"
+  ],
+  "rules": [
+    {
+      "id": "vs-telemetry",
+      "tier": "safe",
+      "description": "Visual Studio telemetry and feedback logs",
+      "paths": [
+        "%LOCALAPPDATA%/Temp/VSTelem",
+        "%LOCALAPPDATA%/Temp/VSFeedbackPerfWatsonData",
+        "%LOCALAPPDATA%/Temp/VSFeedbackIntelliCodeLogs",
+        "%LOCALAPPDATA%/Microsoft/VSApplicationInsights"
+      ],
+      "blockedBy": ["devenv"]
+    },
+    {
+      "id": "crash-dumps",
+      "tier": "safe",
+      "description": "Application crash dumps",
+      "paths": ["%LOCALAPPDATA%/CrashDumps"]
+    },
+    {
+      "id": "installer-leftovers",
+      "tier": "safe",
+      "description": "Leftovers of Squirrel-based installers",
+      "paths": ["%LOCALAPPDATA%/SquirrelTemp"]
+    },
+    {
+      "id": "brave-cache-storage",
+      "tier": "safe",
+      "description": "Brave service worker cache",
+      "paths": [
+        "%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data/Default/Service Worker/CacheStorage"
+      ],
+      "blockedBy": ["brave"]
+    },
+    {
+      "id": "temp-dirs",
+      "tier": "confirm",
+      "description": "Temp folder entries untouched for a week",
+      "paths": ["%LOCALAPPDATA%/Temp", "{root}/temp", "{root}/tmp"],
+      "olderThanDays": 7
+    },
+    {
+      "id": "dotnet-obj",
+      "tier": "safe",
+      "description": ".NET intermediate build output untouched for a month",
+      "find": { "names": ["obj"], "sibling": ["*.csproj", "*.vbproj", "*.fsproj"] },
+      "olderThanDays": 30
+    },
+    {
+      "id": "dotnet-bin",
+      "tier": "confirm",
+      "description": ".NET build output untouched for a month",
+      "find": { "names": ["bin"], "sibling": ["*.csproj", "*.vbproj", "*.fsproj"] },
+      "olderThanDays": 30
+    },
+    {
+      "id": "node-modules",
+      "tier": "confirm",
+      "description": "node_modules untouched for two months",
+      "find": { "names": ["node_modules"], "sibling": ["package.json"] },
+      "olderThanDays": 60
+    },
+    {
+      "id": "vs-solution-cache",
+      "tier": "confirm",
+      "description": "Visual Studio per-solution cache untouched for a month",
+      "find": { "names": [".vs"] },
+      "olderThanDays": 30,
+      "blockedBy": ["devenv"]
+    },
+    {
+      "id": "recycle-bin",
+      "tier": "confirm",
+      "description": "Recycle bin of the scanned drive",
+      "paths": ["{root}/$RECYCLE.BIN"]
+    }
+  ]
+}

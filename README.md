@@ -25,6 +25,7 @@ Then browse and install:
 | [diagrams](plugins/diagrams) | Diagrams in one house style: Markdown-native or polished PNG/SVG. | `/mermaid` · `/d2` |
 | [engineering](plugins/engineering) | Debugging, prototyping, test-first implementation, design, review, retrospectives. | `diagnosing-bugs` · `prototype` · `tdd` · `codebase-design` · `code-review` · `ponytail` · `ponytail-review` · `verification-before-completion` *(automatic)* · `/to-spec` · `/to-tickets` · `/implement` · `/ponytail-audit` · `/retro` |
 | [ui](plugins/ui) | Cut useless UI text: explanations, repetition, long labels and toasts. Lists first, applies what you approve. | `/ui-text-fix` |
+| [ops](plugins/ops) | Machine upkeep through swamp workflows kept in [`swamp/`](swamp). Scans, reports the plan, deletes only what you approve. | `/cleanup` |
 | [factory](plugins/factory) | Explicit manual activities for one item/idea; Build includes independent review, QA is optional, Publish is separate. Selector recommends only; never merges. | `/factory` · `/factory-plan` · `/factory-investigate` · `/factory-build` · `/factory-review` · `/factory-qa` · `/factory-publish` *(all typed)* |
 
 ### Mods
@@ -59,7 +60,8 @@ These live in the `toolbox` mod (`◆ Toolbox` in the prompt footer, or `/toolbo
 aikit/
 ├─ .claude-plugin/
 │  └─ marketplace.json      # marketplace manifest
-└─ plugins/                 # one directory per plugin (skills and mods)
+├─ plugins/                 # one directory per plugin (skills and mods)
+└─ swamp/                   # swamp repo: workflows, behavior types and rules the ops skills run
 ```
 
 ## Developing a plugin

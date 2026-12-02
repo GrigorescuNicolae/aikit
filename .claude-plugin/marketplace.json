@@ -108,6 +108,22 @@
       }
     },
     {
+      "name": "ops",
+      "source": "./plugins/ops",
+      "description": "Machine upkeep through swamp workflows kept in this repo: /cleanup scans a drive for stale build output, caches and temp files, reports the plan and deletes only what you approve. Needs the swamp CLI and the aikit clone.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": [
+        "ops",
+        "cleanup",
+        "disk",
+        "swamp"
+      ],
+      "author": {
+        "name": "Grigorescu Nicolae"
+      }
+    },
+    {
       "name": "statusline",
       "source": "./plugins/statusline",
       "description": "A band above the prompt: project folder, git branch, model, session cost and a colored context-fill bar.",

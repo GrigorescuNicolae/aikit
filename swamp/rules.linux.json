@@ -1,0 +1,41 @@
+{
+  "never": [
+    "/bin",
+    "/boot",
+    "/dev",
+    "/etc",
+    "/lib",
+    "/lib64",
+    "/opt",
+    "/proc",
+    "/run",
+    "/sbin",
+    "/snap",
+    "/sys",
+    "/usr",
+    "/var"
+  ],
+  "rules": [
+    {
+      "id": "dotnet-obj",
+      "tier": "safe",
+      "description": ".NET intermediate build output untouched for a month",
+      "find": { "names": ["obj"], "sibling": ["*.csproj", "*.vbproj", "*.fsproj"] },
+      "olderThanDays": 30
+    },
+    {
+      "id": "dotnet-bin",
+      "tier": "confirm",
+      "description": ".NET build output untouched for a month",
+      "find": { "names": ["bin"], "sibling": ["*.csproj", "*.vbproj", "*.fsproj"] },
+      "olderThanDays": 30
+    },
+    {
+      "id": "node-modules",
+      "tier": "confirm",
+      "description": "node_modules untouched for two months",
+      "find": { "names": ["node_modules"], "sibling": ["package.json"] },
+      "olderThanDays": 60
+    }
+  ]
+}
