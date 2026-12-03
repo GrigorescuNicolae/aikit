@@ -165,7 +165,7 @@
 		},
 		"to-tickets": {
 			"source": "mattpocock",
-			"mode": "merge",
+			"mode": "watch",
 			"from": "skills/engineering/to-tickets",
 			"to": "plugins/engineering/skills/to-tickets",
 			"sha": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"

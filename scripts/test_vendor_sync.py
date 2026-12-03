@@ -71,6 +71,22 @@ class VendorSyncTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             mod.merge(self.entry, self.upstream)
 
+    def test_bump_once_against_origin_main(self):
+        (self.local / 'plugins/demo/.claude-plugin').mkdir(parents=True)
+        (self.local / '.claude-plugin').mkdir()
+        (self.local / 'plugins/demo/.claude-plugin/plugin.json').write_text('{ "name": "demo", "version": "0.1.0" }\n')
+        (self.local / '.claude-plugin/marketplace.json').write_text(
+            '{ "plugins": [ { "source": "./plugins/other", "version": "0.1.0" }, { "source": "./plugins/demo", "version": "0.1.0" } ] }\n')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'plugins')
+        git(self.local, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+        entry = {**self.entry, 'to': 'plugins/demo/skills/demo'}
+        mod.bump_once(entry)
+        mod.bump_once(entry)
+        self.assertIn('"version": "0.1.1"', (self.local / 'plugins/demo/.claude-plugin/plugin.json').read_text())
+        market = (self.local / '.claude-plugin/marketplace.json').read_text()
+        self.assertIn('"./plugins/other", "version": "0.1.0"', market)
+        self.assertIn('"./plugins/demo", "version": "0.1.1"', market)
+
     def test_escape_refuses(self):
         with self.assertRaises(SystemExit):
             mod.safe_local('../outside')

@@ -7,11 +7,13 @@
     python3 scripts/vendor-sync.py diff <name>  their delta only, without our edits
     python3 scripts/vendor-sync.py merge <name> 3-way merge into our copy, then bump sha
     python3 scripts/vendor-sync.py skip <name>  mark upstream as seen without taking it
+    python3 scripts/vendor-sync.py ported <name> bump sha after porting upstream into our copy
     python3 scripts/vendor-sync.py add <name> <source> <from> <to> [merge|watch]
                                                 record a skill you just copied, at upstream HEAD
 
 `merge` mode = our copy is still close to upstream, so a 3-way merge is useful.
-`watch` mode = heavily adapted; read the diff and port by hand, then `skip`.
+`watch` mode = heavily adapted; port the diff by hand (or /vendor's Port), then `ported`.
+`merge` and `ported` also patch-bump the skill's plugin once against origin/main.
 `files` (optional) maps upstream paths to ours when the layout differs, e.g. the
 watch skill's scripts/ moved up to the plugin root.
 
@@ -47,7 +49,33 @@ def load() -> dict:
 
 
 def save(manifest: dict) -> None:
-	MANIFEST.write_text(json.dumps(manifest, indent="\t") + "\n", encoding="utf-8")
+	MANIFEST.write_text(json.dumps(manifest, indent="\t") + "\n", encoding="utf-8", newline="\n")
+
+
+def dirty(entry: dict) -> bool:
+	return bool(text("status", "--porcelain", "--", *[ours for _, ours in mapping(entry)]))
+
+
+def replace_once(path: Path, old: str, new: str, after: str = "") -> None:
+	content = path.read_bytes().decode("utf-8")
+	at = content.index(after)
+	path.write_bytes((content[:at] + content[at:].replace(old, new, 1)).encode("utf-8"))
+
+
+def bump_once(entry: dict) -> None:
+	"""Patch-bump the skill's plugin unless its manifest already changed since origin/main."""
+	parts = entry["to"].split("/")
+	if parts[0] != "plugins":
+		return
+	manifest = ROOT / "plugins" / parts[1] / ".claude-plugin" / "plugin.json"
+	if git("diff", "--quiet", "origin/main", "--", manifest.relative_to(ROOT).as_posix(), check=False).returncode != 0:
+		return
+	old = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+	major, minor, patch = old.split(".")
+	new = f"{major}.{minor}.{int(patch) + 1}"
+	replace_once(manifest, f'"version": "{old}"', f'"version": "{new}"')
+	replace_once(ROOT / ".claude-plugin" / "marketplace.json", f'"version": "{old}"', f'"version": "{new}"', f'"source": "./plugins/{parts[1]}"')
+	print(f"{parts[1]}: version {old} -> {new}")
 
 
 def fetch(manifest: dict, only: set[str] | None = None) -> dict[str, Path]:
@@ -122,7 +150,7 @@ def status_rows(manifest: dict, clones: dict[str, Path]) -> list[dict]:
 		prefix = entry["from"].rstrip("/") + "/"
 		files = [f.removeprefix(prefix) for f in changed_upstream(clone, entry)]
 		rows.append({"name": name, "source": entry["source"], "mode": entry["mode"],
-		             "commits": commits, "files": files, "sha": entry["sha"],
+		             "paths": [ours for _, ours in mapping(entry)], "commits": commits, "files": files, "sha": entry["sha"],
 		             "upstream_sha": text("rev-parse", UPSTREAM, cwd=clone)})
 	return rows
 
@@ -168,7 +196,7 @@ def merge(entry: dict, clone: Path) -> bool:
 	if entry["mode"] != "merge":
 		sys.exit("watch-mode skill: read `diff`, port by hand, then `skip`")
 	ours_roots = [ours for _, ours in mapping(entry)]
-	if text("status", "--porcelain", "--", *ours_roots):
+	if dirty(entry):
 		sys.exit(f"{', '.join(ours_roots)} has uncommitted changes -- commit or stash first, so a merge can be undone")
 
 	for root in ours_roots:
@@ -230,7 +258,7 @@ def main() -> None:
 		return status(manifest, cached(manifest), as_json=args[1:] == ["--json"])
 	if command == "add" and len(args) in (5, 6):
 		return add(manifest, *args[1:])
-	if command not in ("diff", "merge", "skip") or len(args) != 2 or args[1] not in manifest["skills"]:
+	if command not in ("diff", "merge", "skip", "ported") or len(args) != 2 or args[1] not in manifest["skills"]:
 		sys.exit(__doc__)
 
 	name = args[1]
@@ -238,12 +266,14 @@ def main() -> None:
 	clone = cached(manifest, {entry["source"]})[entry["source"]]
 	if command == "diff":
 		return diff(entry, clone)
-	if command == "skip" and text("status", "--porcelain", "--", *[ours for _, ours in mapping(entry)]):
+	if command == "skip" and dirty(entry):
 		sys.exit("skill has uncommitted changes; review or commit them before skipping")
 	if command == "merge" and not merge(entry, clone):
 		sys.exit("merge incomplete: resolve conflicts or unhandled files; vendor.json SHA was not advanced")
 	entry["sha"] = text("rev-parse", UPSTREAM, cwd=clone)
 	save(manifest)
+	if command != "skip" and dirty(entry):
+		bump_once(entry)
 	print(f"{name}: sha -> {entry['sha'][:12]}  (review with `git diff`, undo with `git checkout -- vendor.json` + the skill)")
 
 
