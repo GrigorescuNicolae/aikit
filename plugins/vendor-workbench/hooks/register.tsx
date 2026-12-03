@@ -17,19 +17,22 @@ const initial: Workbench = { skills: [], selected: null, diff: '', output: '', e
 const state = atom({ plugin: 'vendor-workbench', key: 'workbench' } as const, initial)
 const MAX_DIFF = 14000
 
-const repoOf = ($: EngineInterface) => $.plugin.root.replace(/[\\/]+plugins[\\/]vendor-workbench$/, '')
-const script = (root: string, name: string) => `${root}/scripts/${name}`
+/* Windows ships `python3` only as a Store stub; a drive-letter root means Windows. */
+const python = (root: string, name: string) => [/^[A-Za-z]:/.test(root) ? 'python' : 'python3', `${root}/scripts/${name}`]
 const firstDrifted = (rows: SkillRow[]) => rows.find(row => row.commits > 0)?.name ?? null
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 
-async function inRepo($: EngineInterface, repo: string): Promise<boolean> {
-  const root = await $.session.root()
-  const result = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: root })
-  return result.exitCode === 0 && result.stdout.trim() === repo && (root === repo || root.startsWith(`${repo}/`))
+/* The open session's git root, when that repository is the aikit marketplace. */
+async function repoOf($: EngineInterface): Promise<string | null> {
+  const git = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: await $.session.root() })
+  const top = git.stdout.trim()
+  try {
+    return git.exitCode === 0 && JSON.parse(await $.fs.read(`${top}/.claude-plugin/marketplace.json`)).name === 'aikit' ? top : null
+  } catch { return null }
 }
 
 async function readStatus($: EngineInterface, root: string): Promise<SkillRow[]> {
-  const raw = await $.process.run(['python3', script(root, 'vendor-sync.py'), 'status', '--json'], { cwd: root })
+  const raw = await $.process.run([...python(root, 'vendor-sync.py'), 'status', '--json'], { cwd: root })
   if (raw.exitCode !== 0 || raw.isStdoutTruncated) throw new Error(raw.stderr || 'Could not read complete vendor status')
   return (JSON.parse(raw.stdout) as { skills: SkillRow[] }).skills
 }
@@ -42,16 +45,16 @@ async function select($: EngineInterface, name: string | null) {
 }
 
 async function run($: EngineInterface, action: string, name?: string) {
-  const root = repoOf($)
-  if (!(await inRepo($, root))) {
+  const root = await repoOf($)
+  if (!root) {
     await update($, state, old => ({ ...old, error: 'Open /vendor from the aikit repository only.', busy: false }))
     return
   }
   await update($, state, old => ({ ...old, busy: true, error: '', output: '', diff: action === 'diff' || action === 'fetch' || action === 'status' ? '' : old.diff }))
   try {
     const cmd = action === 'lint'
-      ? ['python3', script(root, 'lint-skills.py')]
-      : ['python3', script(root, 'vendor-sync.py'), action, ...(action === 'status' ? ['--json'] : name ? [name] : [])]
+      ? python(root, 'lint-skills.py')
+      : [...python(root, 'vendor-sync.py'), action, ...(action === 'status' ? ['--json'] : name ? [name] : [])]
     const result = await $.process.run(cmd, { cwd: root, timeoutMs: action === 'fetch' ? 180000 : 90000 })
     const truncated = result.isStdoutTruncated || result.isStderrTruncated ? '\n[output truncated]' : ''
     if (result.exitCode !== 0) {
@@ -94,8 +97,8 @@ async function choose($: EngineInterface, action: 'merge' | 'skip') {
       : `Mark ${row.name} as reviewed without changing any files?`, [label, 'Cancel'])
     if (answer !== label) return
   } catch { return }
-  const root = repoOf($)
-  if (!(await inRepo($, root))) return
+  const root = await repoOf($)
+  if (!root) return
   let latest: SkillRow[]
   try { latest = await readStatus($, root) } catch (error) {
     await update($, state, old => ({ ...old, error: String(error), diff: '' }))
@@ -196,8 +199,8 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'vendor' }, async $ => {
-    const root = repoOf($)
-    if (!(await inRepo($, root))) return { text: '/vendor works only inside the aikit repository.' }
+    const root = await repoOf($)
+    if (!root) return { text: '/vendor works only inside the aikit repository.' }
     await update($, state, old => ({ ...old, repo: root }))
     await $.ui.open({ id: PANE, title: 'Vendor skills', focus: true, closeOnEscape: true, rows: 24, columns: 78 })
     await run($, 'status')

@@ -133,7 +133,7 @@
 			"mode": "merge",
 			"from": "skills/engineering/implement",
 			"to": "plugins/engineering/skills/implement",
-			"sha": "49dd158d1076134a641b33efb035946536778336"
+			"sha": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"
 		},
 		"code-review": {
 			"source": "mattpocock",
@@ -168,7 +168,7 @@
 			"mode": "merge",
 			"from": "skills/engineering/to-tickets",
 			"to": "plugins/engineering/skills/to-tickets",
-			"sha": "49dd158d1076134a641b33efb035946536778336"
+			"sha": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"
 		},
 		"to-spec": {
 			"source": "mattpocock",
