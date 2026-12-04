@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "engineering",
   "displayName": "Engineering",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Engineering discipline skills: diagnosing-bugs (tight red-capable feedback loop before any hypothesis) and prototype (throwaway logic demo or UI variants to answer a design question) fire on their own; tdd, codebase-design, code-review, ponytail, ponytail-review and verification-before-completion fire on their own too; /to-spec writes a spec issue; model-invocable to-tickets drafts verifiable/integrable slices for an approved tracker or factory publication; /implement works a spec or ticket test-first; /implement-spec builds a whole spec on one integration branch with parallel subagents; /improve-codebase-architecture reports deepening opportunities as HTML; pr and research fire on their own (PR bodies, cited research notes); /retro turns repeated corrections into checks, conventions and CLAUDE.md pointers; /ponytail-audit reports on a whole repo.",
   "author": {
     "name": "Grigorescu Nicolae",

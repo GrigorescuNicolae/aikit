@@ -144,7 +144,7 @@
 			"mode": "merge",
 			"from": "skills/engineering/code-review",
 			"to": "plugins/engineering/skills/code-review",
-			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
+			"sha": "58af1d77d729302e277e034758973e42561a63f8"
 		},
 		"codebase-design": {
 			"source": "mattpocock",
@@ -186,14 +186,14 @@
 			"mode": "merge",
 			"from": "skills/engineering/implement-spec",
 			"to": "plugins/engineering/skills/implement-spec",
-			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
+			"sha": "58af1d77d729302e277e034758973e42561a63f8"
 		},
 		"improve-codebase-architecture": {
 			"source": "mattpocock",
 			"mode": "merge",
 			"from": "skills/engineering/improve-codebase-architecture",
 			"to": "plugins/engineering/skills/improve-codebase-architecture",
-			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
+			"sha": "1429e4df7b36da88b03123bbe70dd62bb512bc18"
 		},
 		"pr": {
 			"source": "mattpocock",
