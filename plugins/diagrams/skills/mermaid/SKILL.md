@@ -39,7 +39,7 @@ it will live**, not by preference:
 | It embeds in Markdown that renders Mermaid: **GitHub** (PR/issue/README), **GitLab**, **Obsidian**, **Azure DevOps Wiki**, **VS Code preview**, any `.md` doc | You need a **polished standalone PNG/SVG**: Word, slides, chat, email |
 | You want it to **diff in git** and stay editable as text | It goes somewhere that renders HTML or images but not Mermaid (an issue tracker description, Word, email) — embed an `<img>` |
 | A **quick concept sketch** for yourself (live VS Code preview, no render loop) | The layout is **dense/complex** and needs real control — ELK/TALA routing, precise containers, brand **icons** |
-| The subject fits a **specialized type** Mermaid has and d2 lacks: sequence, state, ER, class, gantt, journey, mindmap, gitGraph | Peer nodes must be **pixel-uniform** and edges must be hand-untangled |
+| The subject fits a **type d2 lacks**: state, gantt, timeline, journey, mindmap, gitGraph, quick pie/xy charts | Peer nodes must be **pixel-uniform** and edges must be hand-untangled |
 
 Rule of thumb: **Markdown-native surface → Mermaid. Standalone image or a non-Mermaid surface → d2.**
 When unsure which surface, ask; don't guess and ship an unrenderable block.
@@ -77,9 +77,8 @@ topic-based filename. Put a header `%%` comment with the render command at the t
 4. **Wrap every label in `"…"`.** Special chars — `()`, `[]`, `{}`, `:`, `;`, `#`, `&`, `<`,
    `>`, quotes — break the parser when bare. `A["Load (async)"]`, not `A[Load (async)]`.
    This one error accounts for most "won't render" cases.
-5. **One diagram = one concern.** Keep flowcharts under ~15–20 nodes; past that, split into an
-   overview + detail diagrams. A crammed chart is unreadable and
-   auto-layout can't rescue it.
+5. **One diagram = one concern**, within the **Size budget** in `${CLAUDE_PLUGIN_ROOT}/CONVENTIONS.md`.
+   A crammed chart is unreadable and auto-layout can't rescue it.
 
 ## Diagram-type vocabulary (pick the type before writing a line)
 
@@ -129,8 +128,7 @@ If the subject spans types (a flow *and* its data model), make **two** diagrams.
 - **Declaration order matters** — declare nodes in flow order so auto-layout places them along
   the path.
 - **Lead with the ELK renderer for any tree/hierarchy or flowchart past ~8 nodes** — don't wait
-  for the default (dagre) to tangle. Add this as the first line after the header comment (same
-  engine the d2 command insists on; needs a recent mermaid/mmdc):
+  for the default (dagre) to tangle. Add this as the first line after the header comment (needs a recent mermaid/mmdc):
   ```
   %%{init: {"flowchart": {"defaultRenderer": "elk"}}}%%
   ```

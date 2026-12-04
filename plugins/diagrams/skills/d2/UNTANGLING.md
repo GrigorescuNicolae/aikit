@@ -4,6 +4,9 @@ Read this when the rendered PNG shows a defect: an edge crossing, an edge routed
 through a node body, a dented border, or a many-to-many bundle. Not needed on a
 clean first render.
 
+These recipes were verified on **ELK**. On TALA, try the topology fixes (bus node,
+border-attach, reorder) first; if the layout still fights you, switch the file to ELK.
+
 ---
 
 

@@ -5,7 +5,8 @@
     python3 scripts/vendor-sync.py              cached upstream status (no network)
     python3 scripts/vendor-sync.py status --json structured cached status for the workbench
     python3 scripts/vendor-sync.py diff <name>  their delta only, without our edits
-    python3 scripts/vendor-sync.py merge <name> 3-way merge into our copy, then bump sha
+    python3 scripts/vendor-sync.py merge <name> 3-way merge into our copy (adds new upstream files,
+                                                removes unchanged deleted ones), then bump sha
     python3 scripts/vendor-sync.py skip <name>  mark upstream as seen without taking it
     python3 scripts/vendor-sync.py ported <name> bump sha after porting upstream into our copy
     python3 scripts/vendor-sync.py add <name> <source> <from> <to> [merge|watch]
@@ -208,9 +209,18 @@ def merge(entry: dict, clone: Path) -> bool:
 		base = blob(clone, entry["sha"], upstream_file)
 		theirs = blob(clone, UPSTREAM, upstream_file)
 		label = upstream_file.removeprefix(entry["from"].rstrip("/") + "/")
+		if ours is not None and ours not in tracked and theirs is not None and not safe_local(ours).exists():
+			safe_local(ours).parent.mkdir(parents=True, exist_ok=True)
+			safe_local(ours).write_bytes(theirs)
+			print(f"  {'added':26} {label}")
+			continue
 		if ours is None or ours not in tracked:
 			print(f"  {'new upstream, not copied' if theirs is not None else 'deleted upstream':26} {label}")
 			complete = False
+			continue
+		if theirs is None and base is not None and text("hash-object", ours) == text("rev-parse", f"{entry['sha']}:{upstream_file}", cwd=clone):
+			safe_local(ours).unlink()
+			print(f"  {'removed':26} {label}")
 			continue
 		if theirs is None:
 			print(f"  {'deleted upstream, kept':26} {label}")

@@ -30,6 +30,17 @@ the box.**
 
 ---
 
+## Size budget — split before you cram
+
+- **≤ 12–15 nodes per diagram** (d2: per board). Past that, split into an overview plus detail
+  diagrams (d2: link containers to `layers`).
+- **Edge labels 1–3 words** (`HTTPS`, `writes`, `yes`).
+- **Aspect ratio ≤ 3:1.** A thin strip is a layout defect: merge stages along the main
+  spine to ≤ 5, wrap unordered peers in a grid or subgraph, or split. Flipping the
+  direction only rotates the strip.
+
+---
+
 ## Verifying large diagrams (don't get fooled by the thumbnail)
 
 A wide/tall diagram is **downscaled** when you view the whole PNG — and downscaling hides the

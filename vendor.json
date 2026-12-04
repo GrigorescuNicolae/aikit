@@ -27,6 +27,10 @@
 		"obra": {
 			"repo": "https://github.com/obra/superpowers",
 			"license": "MIT (plugins/engineering/LICENSE-superpowers)"
+		},
+		"cathrynlavery": {
+			"repo": "https://github.com/cathrynlavery/diagram-design",
+			"license": "MIT (plugins/diagrams/LICENSE-diagram-design)"
 		}
 	},
 	"skills": {
@@ -204,6 +208,13 @@
 			"from": "skills/engineering/research",
 			"to": "plugins/engineering/skills/research",
 			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
+		},
+		"diagram-design": {
+			"source": "cathrynlavery",
+			"mode": "merge",
+			"from": "skills/diagram-design",
+			"to": "plugins/diagrams/skills/diagram-design",
+			"sha": "8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6"
 		}
 	}
 }

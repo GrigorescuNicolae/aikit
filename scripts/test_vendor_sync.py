@@ -46,6 +46,7 @@ class VendorSyncTests(unittest.TestCase):
     def advance(self, text, extra=None):
         (self.upstream / 'skill/SKILL.md').write_text(text)
         if extra:
+            (self.upstream / 'skill' / extra).parent.mkdir(parents=True, exist_ok=True)
             (self.upstream / 'skill' / extra).write_text('new\n')
         git(self.upstream, 'add', '.'); git(self.upstream, 'commit', '-qm', 'upstream')
 
@@ -61,9 +62,37 @@ class VendorSyncTests(unittest.TestCase):
         self.assertFalse(mod.merge(self.entry, self.upstream))
         self.assertIn('<<<<<<<', (self.local / 'skills/demo/SKILL.md').read_text())
 
-    def test_new_file_does_not_count_as_complete(self):
+    def test_new_upstream_file_is_copied(self):
+        self.advance('new\n', 'refs/NEW.md')
+        self.assertTrue(mod.merge(self.entry, self.upstream))
+        self.assertEqual((self.local / 'skills/demo/refs/NEW.md').read_text(), 'new\n')
+
+    def test_new_upstream_file_never_overwrites_a_local_one(self):
         self.advance('new\n', 'NEW.md')
+        (self.local / 'skills/demo/NEW.md').write_text('ours\n')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'local file')
         self.assertFalse(mod.merge(self.entry, self.upstream))
+        self.assertEqual((self.local / 'skills/demo/NEW.md').read_text(), 'ours\n')
+
+    def remove_upstream(self):
+        (self.upstream / 'skill/OLD.md').write_text('old\n')
+        (self.local / 'skills/demo/OLD.md').write_text('old\n')
+        git(self.upstream, 'add', '.'); git(self.upstream, 'commit', '-qm', 'add old')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'add old')
+        self.entry['sha'] = git(self.upstream, 'rev-parse', 'HEAD')
+        git(self.upstream, 'rm', '-q', 'skill/OLD.md'); git(self.upstream, 'commit', '-qm', 'drop old')
+
+    def test_deleted_upstream_file_is_removed_when_unchanged(self):
+        self.remove_upstream()
+        self.assertTrue(mod.merge(self.entry, self.upstream))
+        self.assertFalse((self.local / 'skills/demo/OLD.md').exists())
+
+    def test_deleted_upstream_file_is_kept_when_we_edited_it(self):
+        self.remove_upstream()
+        (self.local / 'skills/demo/OLD.md').write_text('ours\n')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'edit old')
+        self.assertFalse(mod.merge(self.entry, self.upstream))
+        self.assertEqual((self.local / 'skills/demo/OLD.md').read_text(), 'ours\n')
 
     def test_dirty_destination_refuses(self):
         self.advance('new\n')

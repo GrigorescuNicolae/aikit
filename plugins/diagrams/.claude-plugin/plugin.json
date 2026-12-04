@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "diagrams",
   "displayName": "Diagrams",
-  "version": "0.1.0",
-  "description": "Diagram authoring with one house style: /d2 renders polished PNG/SVG (ELK layout, Iconify icons, no icon/text overlap), /mermaid emits Markdown-native blocks for GitHub, GitLab, wikis and VS Code. Needs the d2 CLI or mermaid-cli (mmdc/npx).",
+  "version": "0.1.1",
+  "description": "Diagram authoring: /diagram-design draws editorial HTML/SVG diagrams in 54 types (vendored from cathrynlavery/diagram-design), /d2 renders polished PNG/SVG (TALA layout, Iconify icons, geometry lint), /mermaid emits Markdown-native blocks for GitHub, GitLab, wikis and VS Code. Needs Python, the d2 CLI or mermaid-cli (mmdc/npx).",
   "author": {
     "name": "Grigorescu Nicolae",
     "email": "grigorescu.ncl@gmail.com"
