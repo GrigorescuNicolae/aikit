@@ -6,8 +6,9 @@ selected skill. Two buttons:
 
 - **Check for updates**: the only network fetch.
 - **Port**: takes the selected skill's upstream change into our copy. A `merge`-mode skill gets
-  a 3-way merge first; when that conflicts, and always for a `watch`-mode skill (our own
-  rewrite), a Sonnet subagent applies the change's intent in our wording, runs the skill lint
+  a 3-way merge first; when that conflicts or leaves skill-lint findings in our copy (say, a
+  file upstream dropped that our text still links to), and always for a `watch`-mode skill (our
+  own rewrite), a Sonnet subagent applies the change's intent in our wording, runs the skill lint
   and answers PORTED, NOTHING or FAILED. On success the upstream SHA advances and the plugin
   gets one patch bump against origin/main, all left uncommitted, with the agent's note and the
   local diff in the pane. NOTHING only advances the SHA. A failure reverts the skill and leaves

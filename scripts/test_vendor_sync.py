@@ -94,6 +94,24 @@ class VendorSyncTests(unittest.TestCase):
         self.assertFalse(mod.merge(self.entry, self.upstream))
         self.assertEqual((self.local / 'skills/demo/OLD.md').read_text(), 'ours\n')
 
+    def test_deleted_file_we_still_link_to_leaves_the_merge_incomplete(self):
+        self.remove_upstream()
+        (self.local / 'scripts').mkdir()
+        (self.local / 'scripts/lint-skills.py').write_text(
+            'import pathlib\n'
+            'if not pathlib.Path("skills/demo/OLD.md").exists():\n'
+            '    print("1 problem(s):\\n\\n  skills/demo/SKILL.md:3: OLD.md -- not on disk")\n'
+            'print("  vendor.json: unrelated")\n')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'lint')
+        self.assertFalse(mod.merge(self.entry, self.upstream))
+
+    def test_lint_findings_elsewhere_do_not_block_the_merge(self):
+        self.advance('new\n')
+        (self.local / 'scripts').mkdir()
+        (self.local / 'scripts/lint-skills.py').write_text('print("  skills/demo-other/SKILL.md:1: broken")\n')
+        git(self.local, 'add', '.'); git(self.local, 'commit', '-qm', 'lint')
+        self.assertTrue(mod.merge(self.entry, self.upstream))
+
     def test_dirty_destination_refuses(self):
         self.advance('new\n')
         (self.local / 'skills/demo/SKILL.md').write_text('dirty\n')

@@ -7,6 +7,7 @@
     python3 scripts/vendor-sync.py diff <name>  their delta only, without our edits
     python3 scripts/vendor-sync.py merge <name> 3-way merge into our copy (adds new upstream files,
                                                 removes unchanged deleted ones), then bump sha
+                                                unless the skill lint reports our files
     python3 scripts/vendor-sync.py skip <name>  mark upstream as seen without taking it
     python3 scripts/vendor-sync.py ported <name> bump sha after porting upstream into our copy
     python3 scripts/vendor-sync.py add <name> <source> <from> <to> [merge|watch]
@@ -234,7 +235,21 @@ def merge(entry: dict, clone: Path) -> bool:
 		if conflicts:
 			complete = False
 		print(f"  {'CONFLICTS: ' + str(conflicts) if conflicts else 'merged':26} {label}")
-	return complete
+	return complete and lint_clean(ours_roots)
+
+
+def lint_clean(roots: list[str]) -> bool:
+	"""A merge without conflicts can still break our copy, e.g. by removing a file
+	upstream dropped that our own text still links to. The skill lint catches that."""
+	script = ROOT / "scripts" / "lint-skills.py"
+	if not script.exists():
+		return True
+	report = subprocess.run([sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True).stdout
+	prefixes = tuple(p for root in roots for p in (root.rstrip("/") + "/", root.rstrip("/") + ":"))
+	found = [line.strip() for line in report.splitlines() if line.strip().startswith(prefixes)]
+	for line in found:
+		print(f"  {'lint':26} {line}")
+	return not found
 
 
 def add(manifest: dict, name: str, source: str, frm: str, to: str, mode: str = "merge") -> None:
@@ -279,7 +294,7 @@ def main() -> None:
 	if command == "skip" and dirty(entry):
 		sys.exit("skill has uncommitted changes; review or commit them before skipping")
 	if command == "merge" and not merge(entry, clone):
-		sys.exit("merge incomplete: resolve conflicts or unhandled files; vendor.json SHA was not advanced")
+		sys.exit("merge incomplete: resolve conflicts, unhandled files or lint findings; vendor.json SHA was not advanced")
 	entry["sha"] = text("rev-parse", UPSTREAM, cwd=clone)
 	save(manifest)
 	if command != "skip" and dirty(entry):

@@ -1,6 +1,6 @@
 {
   "name": "vendor-workbench",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "engines": { "claude-code": ">=2.1.332" },
   "description": "Local aikit vendor skill workbench: check, diff, merge, skip and lint",
   "types": "./types/index.d.ts",
