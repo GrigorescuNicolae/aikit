@@ -39,7 +39,7 @@
 			"mode": "merge",
 			"from": "skills/productivity/grilling",
 			"to": "plugins/productivity/skills/grilling",
-			"sha": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
+			"sha": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e"
 		},
 		"grill-me": {
 			"source": "mattpocock",
@@ -53,7 +53,7 @@
 			"mode": "merge",
 			"from": "skills/productivity/teach",
 			"to": "plugins/productivity/skills/teach",
-			"sha": "49dd158d1076134a641b33efb035946536778336"
+			"sha": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e"
 		},
 		"to-questionnaire": {
 			"source": "mattpocock",
@@ -88,7 +88,7 @@
 			"mode": "watch",
 			"from": "skills/engineering/retro",
 			"to": "plugins/engineering/skills/retro",
-			"sha": "d81f3a183412e71a5b1e84ca21bc1a35eea03a60"
+			"sha": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e"
 		},
 		"diagnosing-bugs": {
 			"source": "mattpocock",
@@ -102,7 +102,7 @@
 			"mode": "merge",
 			"from": "skills/engineering/prototype",
 			"to": "plugins/engineering/skills/prototype",
-			"sha": "49dd158d1076134a641b33efb035946536778336"
+			"sha": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e"
 		},
 		"ponytail": {
 			"source": "ponytail",
@@ -137,7 +137,7 @@
 			"mode": "merge",
 			"from": "skills/engineering/implement",
 			"to": "plugins/engineering/skills/implement",
-			"sha": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"
+			"sha": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e"
 		},
 		"code-review": {
 			"source": "mattpocock",
@@ -186,7 +186,7 @@
 			"mode": "merge",
 			"from": "skills/engineering/implement-spec",
 			"to": "plugins/engineering/skills/implement-spec",
-			"sha": "58af1d77d729302e277e034758973e42561a63f8"
+			"sha": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e"
 		},
 		"improve-codebase-architecture": {
 			"source": "mattpocock",
@@ -214,7 +214,7 @@
 			"mode": "merge",
 			"from": "skills/diagram-design",
 			"to": "plugins/diagrams/skills/diagram-design",
-			"sha": "8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6"
+			"sha": "61b7d9cb0f57953a3f5c69a63c3f27037008aa24"
 		}
 	}
 }
