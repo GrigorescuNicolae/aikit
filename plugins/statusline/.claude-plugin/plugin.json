@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "statusline",
   "displayName": "Statusline",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "engines": { "claude-code": ">=2.1.332" },
   "description": "A band above the prompt: project folder, git branch, model, session cost, a colored context-fill bar, and a prompt-cache row with the real time left and what to do about it.",
   "author": {

@@ -25,8 +25,9 @@ export type Cache = {
   now: number
 }
 
+// `cache` is Shaped<Cache | null> written out: the contract file takes no imports
 declare module 'claude-code' {
   interface PluginState {
-    statusline: { line: Line | null; cache: Cache | null }
+    statusline: { line: Line | null; cache: { shape: string; value: Cache | null } }
   }
 }

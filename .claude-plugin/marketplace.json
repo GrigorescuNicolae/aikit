@@ -127,7 +127,7 @@
       "name": "statusline",
       "source": "./plugins/statusline",
       "description": "A band above the prompt: project folder, git branch, model, session cost, a colored context-fill bar, and a prompt-cache row with the real time left and what to do about it.",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "category": "mods",
       "keywords": [
         "mod",
